@@ -33,7 +33,9 @@ def parse_moderation_arguments(
 
     target_id = parse_user_id(tokens[0].group())
     if target_id is None:
-        raise CommandUsageError("Не понял участника. Используй настоящее упоминание Discord или ID.")
+        raise CommandUsageError(
+            "Не понял участника. Используй настоящее упоминание Discord или ID."
+        )
 
     duration_seconds: int | None = None
     channel_id: int | None = None
@@ -45,7 +47,9 @@ def parse_moderation_arguments(
         if is_mute and duration_seconds is None:
             # Похожие на длительность записи (например, 40d) должны давать
             # понятную ошибку, а не незаметно превращаться в текст причины.
-            if re.fullmatch(r"\d+\s*(?:m|min|м|мин|h|hr|ч|час|d|д|дн|w|нед)", token, re.IGNORECASE):
+            if re.fullmatch(
+                r"\d+\s*(?:m|min|м|мин|h|hr|ч|час|d|д|дн|w|нед)", token, re.IGNORECASE
+            ):
                 try:
                     duration_seconds = parse_duration(token)
                 except ValueError as error:
@@ -57,16 +61,19 @@ def parse_moderation_arguments(
             # Упоминание канала однозначно считается каналом. Обычный числовой
             # ID считаем каналом, только если он есть среди каналов этого сервера.
             is_channel_mention = token.startswith("<#") or token.startswith("#")
-            is_known_numeric_channel = (
-                token.isdecimal()
-                and (
-                    (known_channel_ids is not None and candidate_channel_id in known_channel_ids)
-                    or len(token) >= 15  # Discord Snowflake обычно длиннее обычного числа в причине.
+            is_known_numeric_channel = token.isdecimal() and (
+                (
+                    known_channel_ids is not None
+                    and candidate_channel_id in known_channel_ids
                 )
+                or len(token)
+                >= 15  # Discord Snowflake обычно длиннее обычного числа в причине.
             )
             if is_channel_mention or is_known_numeric_channel:
                 if channel_id is not None:
-                    raise CommandUsageError("Можно указать только один канал для ответа.")
+                    raise CommandUsageError(
+                        "Можно указать только один канал для ответа."
+                    )
                 channel_id = candidate_channel_id
                 continue
             reason_parts.append(token)

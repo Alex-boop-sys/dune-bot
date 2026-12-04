@@ -113,7 +113,9 @@ class Database:
             "auto_deletes": int(row["auto_deletes"] or 0),
         }
 
-    def get_actions(self, *, target_id: int | None = None, limit: int = 10) -> list[dict[str, Any]]:
+    def get_actions(
+        self, *, target_id: int | None = None, limit: int = 10
+    ) -> list[dict[str, Any]]:
         if target_id is None:
             rows = self.connection.execute(
                 "SELECT * FROM moderation_actions ORDER BY id DESC LIMIT ?", (limit,)
@@ -153,7 +155,9 @@ class Database:
         ).fetchone()
         if row is None:
             return None
-        self.connection.execute("DELETE FROM blocked_words WHERE word_norm = ?", (normalized_word,))
+        self.connection.execute(
+            "DELETE FROM blocked_words WHERE word_norm = ?", (normalized_word,)
+        )
         self.connection.commit()
         return str(row["word"])
 

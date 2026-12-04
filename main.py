@@ -25,8 +25,14 @@ def main() -> int:
         phrases = PhraseBook.load(settings.phrases_path)
         database = Database(settings.database_path)
 
-        logger.info("Фразы загружены: warn=%d, mute=%d.", len(phrases.categories["warn"]), len(phrases.categories["mute"]))
-        logger.info("Запрещённых слов загружено: %d.", len(database.get_blocked_words()))
+        logger.info(
+            "Фразы загружены: warn=%d, mute=%d.",
+            len(phrases.categories["warn"]),
+            len(phrases.categories["mute"]),
+        )
+        logger.info(
+            "Запрещённых слов загружено: %d.", len(database.get_blocked_words())
+        )
 
         bot = DuneBot(settings, database, phrases, logger)
         bot.run(settings.token, log_handler=None, root_logger=False)

@@ -18,7 +18,6 @@ from dune.parsing import parse_dune_command
 from dune.phrases import PhraseBook
 from dune.word_filter import find_blocked_word
 
-
 COMMAND_ALIASES = {
     "варн": "warn",
     "warn": "warn",
@@ -76,25 +75,36 @@ class DuneBot(discord.Client):
             bot_member = await self._resolve_bot_member(guild)
         except (discord.Forbidden, discord.HTTPException):
             bot_member = None
-            self.logger.exception("Не удалось получить сведения о роли Дюны на сервере.")
+            self.logger.exception(
+                "Не удалось получить сведения о роли Дюны на сервере."
+            )
 
         if bot_member is not None:
             permissions = bot_member.guild_permissions
             if not permissions.manage_messages:
                 self.logger.warning("У Дюны нет серверного разрешения Manage Messages.")
             if not permissions.moderate_members:
-                self.logger.warning("У Дюны нет серверного разрешения Moderate Members.")
+                self.logger.warning(
+                    "У Дюны нет серверного разрешения Moderate Members."
+                )
 
             # Права могут отличаться в отдельных каналах из-за permission overwrites.
             for channel in guild.text_channels:
                 channel_permissions = channel.permissions_for(bot_member)
                 if not channel_permissions.view_channel:
-                    self.logger.warning("Дюна не видит канал #%s (%s).", channel.name, channel.id)
+                    self.logger.warning(
+                        "Дюна не видит канал #%s (%s).", channel.name, channel.id
+                    )
                     continue
                 if not channel_permissions.read_message_history:
-                    self.logger.warning("В канале #%s нет Read Message History.", channel.name)
+                    self.logger.warning(
+                        "В канале #%s нет Read Message History.", channel.name
+                    )
                 if not channel_permissions.manage_messages:
-                    self.logger.warning("В канале #%s нет Manage Messages — фильтр не сможет удалять сообщения.", channel.name)
+                    self.logger.warning(
+                        "В канале #%s нет Manage Messages — фильтр не сможет удалять сообщения.",
+                        channel.name,
+                    )
 
             for channel_id, purpose in (
                 (self.settings.default_channel_id, "DEFAULT_CHANNEL_ID"),
@@ -106,17 +116,31 @@ class DuneBot(discord.Client):
                     if not output_permissions.send_messages:
                         self.logger.warning("В %s у Дюны нет Send Messages.", purpose)
                     if purpose == "LOG_CHANNEL_ID":
-                        everyone_permissions = output_channel.permissions_for(guild.default_role)
+                        everyone_permissions = output_channel.permissions_for(
+                            guild.default_role
+                        )
                         if everyone_permissions.view_channel:
                             self.logger.warning(
                                 "LOG_CHANNEL_ID доступен роли @everyone. Закрой канал от обычных участников."
                             )
                 except (CommandUsageError, discord.Forbidden, discord.HTTPException):
-                    self.logger.exception("Не удалось проверить %s=%s.", purpose, channel_id)
+                    self.logger.exception(
+                        "Не удалось проверить %s=%s.", purpose, channel_id
+                    )
 
-        self.logger.info("Подключён как %s (%s). Сервер: %s (%s).", self.user, self.user.id, guild.name, guild.id)
+        self.logger.info(
+            "Подключён как %s (%s). Сервер: %s (%s).",
+            self.user,
+            self.user.id,
+            guild.name,
+            guild.id,
+        )
         if not self._startup_logged:
-            self.logger.info("Модераторов в allowlist: %d. Мут по умолчанию: %d секунд.", len(self.settings.moderator_ids), self.settings.mute_default_seconds)
+            self.logger.info(
+                "Модераторов в allowlist: %d. Мут по умолчанию: %d секунд.",
+                len(self.settings.moderator_ids),
+                self.settings.mute_default_seconds,
+            )
             await self._send_audit(
                 f"**Дюна запущен**\nСервер: {guild.name}\nМодераторов в списке: {len(self.settings.moderator_ids)}"
             )
@@ -139,17 +163,25 @@ class DuneBot(discord.Client):
 
             await self._check_and_delete(message)
         except Exception:
-            self.logger.exception("Необработанная ошибка при обработке сообщения %s.", message.id)
+            self.logger.exception(
+                "Необработанная ошибка при обработке сообщения %s.", message.id
+            )
 
-    async def on_message_edit(self, before: discord.Message, after: discord.Message) -> None:
+    async def on_message_edit(
+        self, before: discord.Message, after: discord.Message
+    ) -> None:
         try:
-            if before.content == after.content or not self._is_target_guild_message(after):
+            if before.content == after.content or not self._is_target_guild_message(
+                after
+            ):
                 return
             if self._is_exempt_author(after):
                 return
             await self._check_and_delete(after)
         except Exception:
-            self.logger.exception("Необработанная ошибка при обработке изменения сообщения %s.", after.id)
+            self.logger.exception(
+                "Необработанная ошибка при обработке изменения сообщения %s.", after.id
+            )
 
     def _is_target_guild_message(self, message: discord.Message) -> bool:
         return (
@@ -163,7 +195,9 @@ class DuneBot(discord.Client):
         """Не фильтруем сообщения модераторов, перечисленных в MODERATOR_IDS."""
         return message.author.id in self.settings.moderator_ids
 
-    async def _handle_command(self, message: discord.Message, command_text: str, rest: str) -> None:
+    async def _handle_command(
+        self, message: discord.Message, command_text: str, rest: str
+    ) -> None:
         command = COMMAND_ALIASES.get(command_text)
         if command is None:
             await self._reply(message, "Не знаю такую команду. Напиши `Дюна помощь`.")
@@ -173,7 +207,9 @@ class DuneBot(discord.Client):
             if command == "help":
                 await self._reply(message, self._help_text())
             elif command in {"warn", "mute"}:
-                await self._command_moderation(message, rest, is_mute=(command == "mute"))
+                await self._command_moderation(
+                    message, rest, is_mute=(command == "mute")
+                )
             elif command == "unmute":
                 await self._command_unmute(message, rest)
             elif command == "stats":
@@ -185,22 +221,40 @@ class DuneBot(discord.Client):
             elif command == "delete":
                 await self._command_delete_reply(message)
         except CommandUsageError as error:
-            await self._reply(message, f"{error}\nНапиши `Дюна помощь`, чтобы посмотреть примеры.")
+            await self._reply(
+                message, f"{error}\nНапиши `Дюна помощь`, чтобы посмотреть примеры."
+            )
         except discord.NotFound:
-            await self._reply(message, "Не нашёл указанного участника или канала. Проверь ID.")
+            await self._reply(
+                message, "Не нашёл указанного участника или канала. Проверь ID."
+            )
         except discord.Forbidden:
-            self.logger.warning("Discord отказал в выполнении команды от модератора %s.", message.author.id)
-            await self._reply(message, "У Дюны не хватает прав для этого действия. Проверь разрешения и иерархию ролей.")
+            self.logger.warning(
+                "Discord отказал в выполнении команды от модератора %s.",
+                message.author.id,
+            )
+            await self._reply(
+                message,
+                "У Дюны не хватает прав для этого действия. Проверь разрешения и иерархию ролей.",
+            )
         except Exception:
-            self.logger.exception("Ошибка команды %r от модератора %s.", command_text, message.author.id)
-            await self._reply(message, "Ой. Дюна споткнулся. Ошибка записана в технический журнал.")
+            self.logger.exception(
+                "Ошибка команды %r от модератора %s.", command_text, message.author.id
+            )
+            await self._reply(
+                message, "Ой. Дюна споткнулся. Ошибка записана в технический журнал."
+            )
 
-    async def _command_moderation(self, message: discord.Message, rest: str, *, is_mute: bool) -> None:
+    async def _command_moderation(
+        self, message: discord.Message, rest: str, *, is_mute: bool
+    ) -> None:
         guild = message.guild
         assert guild is not None
 
         known_channel_ids = {channel.id for channel in guild.text_channels}
-        args = parse_moderation_arguments(rest, is_mute=is_mute, known_channel_ids=known_channel_ids)
+        args = parse_moderation_arguments(
+            rest, is_mute=is_mute, known_channel_ids=known_channel_ids
+        )
         target = await self._resolve_member(guild, args.target_id)
         self._ensure_safe_target(guild, target, message.author.id)
 
@@ -227,7 +281,13 @@ class DuneBot(discord.Client):
                 channel_id=destination.id,
                 reason=reason,
             )
-            self.logger.info("WARN: target=%s moderator=%s channel=%s reason=%r", target.id, message.author.id, destination.id, reason)
+            self.logger.info(
+                "WARN: target=%s moderator=%s channel=%s reason=%r",
+                target.id,
+                message.author.id,
+                destination.id,
+                reason,
+            )
             await self._send_audit(
                 f"**WARN** | нарушитель: <@{target.id}> | модератор: <@{message.author.id}>\n"
                 f"Канал: <#{destination.id}>\nПричина: {reason}"
@@ -256,7 +316,11 @@ class DuneBot(discord.Client):
         )
         self.logger.info(
             "MUTE: target=%s moderator=%s duration=%s channel=%s reason=%r",
-            target.id, message.author.id, duration_seconds, destination.id, reason,
+            target.id,
+            message.author.id,
+            duration_seconds,
+            destination.id,
+            reason,
         )
 
         template = self.phrases.choose("mute")
@@ -273,8 +337,14 @@ class DuneBot(discord.Client):
                 ),
             )
         except (discord.Forbidden, discord.HTTPException):
-            self.logger.exception("Мут применён, но сообщение не удалось отправить в канал %s.", destination.id)
-            await self._reply(message, f"Мут на {duration_label} применён, но Дюна не смог написать в канал <#{destination.id}>.")
+            self.logger.exception(
+                "Мут применён, но сообщение не удалось отправить в канал %s.",
+                destination.id,
+            )
+            await self._reply(
+                message,
+                f"Мут на {duration_label} применён, но Дюна не смог написать в канал <#{destination.id}>.",
+            )
 
         await self._send_audit(
             f"**MUTE** | нарушитель: <@{target.id}> | модератор: <@{message.author.id}>\n"
@@ -293,16 +363,27 @@ class DuneBot(discord.Client):
             raise CommandUsageError("У Дюны нет разрешения Moderate Members.")
         if target.top_role >= bot_member.top_role:
             raise CommandUsageError("Роль Дюны должна находиться выше роли участника.")
-        if target.timed_out_until is None or target.timed_out_until <= datetime.now(timezone.utc):
+        if target.timed_out_until is None or target.timed_out_until <= datetime.now(
+            timezone.utc
+        ):
             raise CommandUsageError("У этого участника сейчас нет активного мута.")
 
-        await target.timeout(None, reason=self._audit_reason(message.author.id, "Мут снят модератором"))
-        self.database.add_action(
-            "unmute", target_id=target.id, moderator_id=message.author.id,
-            channel_id=message.channel.id, reason="Мут снят модератором",
+        await target.timeout(
+            None, reason=self._audit_reason(message.author.id, "Мут снят модератором")
         )
-        await self._reply(message, f"{target.mention}, Дюна снял с тебя мут. Веди себя прилично!")
-        await self._send_audit(f"**UNMUTE** | участник: <@{target.id}> | модератор: <@{message.author.id}>")
+        self.database.add_action(
+            "unmute",
+            target_id=target.id,
+            moderator_id=message.author.id,
+            channel_id=message.channel.id,
+            reason="Мут снят модератором",
+        )
+        await self._reply(
+            message, f"{target.mention}, Дюна снял с тебя мут. Веди себя прилично!"
+        )
+        await self._send_audit(
+            f"**UNMUTE** | участник: <@{target.id}> | модератор: <@{message.author.id}>"
+        )
         self.logger.info("UNMUTE: target=%s moderator=%s", target.id, message.author.id)
 
     async def _command_stats(self, message: discord.Message, rest: str) -> None:
@@ -320,26 +401,40 @@ class DuneBot(discord.Client):
             if member is not None and member.timed_out_until is not None:
                 until = member.timed_out_until
                 if until > datetime.now(timezone.utc):
-                    lines.append(f"Текущий мут действует до: {until:%d.%m.%Y %H:%M} UTC")
+                    lines.append(
+                        f"Текущий мут действует до: {until:%d.%m.%Y %H:%M} UTC"
+                    )
         await self._reply(message, "\n".join(lines))
 
     async def _command_journal(self, message: discord.Message, rest: str) -> None:
         target_id = parse_optional_target(rest)
         rows = self.database.get_actions(target_id=target_id, limit=10)
-        title = f"Журнал действий для <@{target_id}>" if target_id else "Последние действия Дюны"
+        title = (
+            f"Журнал действий для <@{target_id}>"
+            if target_id
+            else "Последние действия Дюны"
+        )
         if not rows:
             await self._reply(message, f"**{title}**\nЗаписей пока нет.")
             return
 
         action_names = {
-            "warn": "WARN", "mute": "MUTE", "unmute": "UNMUTE",
-            "auto_delete": "АВТОУДАЛЕНИЕ", "manual_delete": "УДАЛЕНИЕ",
-            "word_add": "ДОБАВЛЕНИЕ СЛОВА", "word_remove": "УДАЛЕНИЕ СЛОВА",
+            "warn": "WARN",
+            "mute": "MUTE",
+            "unmute": "UNMUTE",
+            "auto_delete": "АВТОУДАЛЕНИЕ",
+            "manual_delete": "УДАЛЕНИЕ",
+            "word_add": "ДОБАВЛЕНИЕ СЛОВА",
+            "word_remove": "УДАЛЕНИЕ СЛОВА",
         }
         lines = [f"**{title} (последние {len(rows)})**"]
         for row in rows:
-            timestamp = datetime.fromisoformat(row["created_at"]).astimezone(timezone.utc)
-            action_name = action_names.get(row["action_type"], row["action_type"].upper())
+            timestamp = datetime.fromisoformat(row["created_at"]).astimezone(
+                timezone.utc
+            )
+            action_name = action_names.get(
+                row["action_type"], row["action_type"].upper()
+            )
             status = "" if row["status"] == "success" else f" [{row['status']}]"
             parts = [f"{timestamp:%d.%m.%Y %H:%M} UTC — **{action_name}**{status}"]
             if row["target_id"]:
@@ -350,7 +445,10 @@ class DuneBot(discord.Client):
                 parts.append(f"срок {self._format_duration(row['duration_seconds'])}")
             if row["matched_word"]:
                 parts.append(f"слово: `{row['matched_word']}`")
-            elif row["reason"] and row["action_type"] not in {"word_add", "word_remove"}:
+            elif row["reason"] and row["action_type"] not in {
+                "word_add",
+                "word_remove",
+            }:
                 parts.append(f"причина: {self._shorten(row['reason'], 90)}")
             lines.append("• " + "; ".join(parts))
 
@@ -363,36 +461,56 @@ class DuneBot(discord.Client):
 
         if subcommand in {"добавить", "add"}:
             if not value:
-                raise CommandUsageError("Укажи слово или фразу: `Дюна слова добавить слово`.")
+                raise CommandUsageError(
+                    "Укажи слово или фразу: `Дюна слова добавить слово`."
+                )
             if len(value) > 80:
-                raise CommandUsageError("Слово или фраза не должны быть длиннее 80 символов.")
+                raise CommandUsageError(
+                    "Слово или фраза не должны быть длиннее 80 символов."
+                )
             added = self.database.add_blocked_word(value, message.author.id)
             if not added:
                 await self._reply(message, "Это слово уже есть в списке.")
                 return
             self.database.add_action(
-                "word_add", moderator_id=message.author.id, channel_id=message.channel.id,
-                reason=f"Добавлено правило: {value}", matched_word=value,
+                "word_add",
+                moderator_id=message.author.id,
+                channel_id=message.channel.id,
+                reason=f"Добавлено правило: {value}",
+                matched_word=value,
             )
             await self._reply(message, f"Добавил в список: `{value}`.")
-            await self._send_audit(f"**СЛОВО ДОБАВЛЕНО** | `{value}` | модератор: <@{message.author.id}>")
-            self.logger.info("BLOCKED WORD ADDED: moderator=%s word=%r", message.author.id, value)
+            await self._send_audit(
+                f"**СЛОВО ДОБАВЛЕНО** | `{value}` | модератор: <@{message.author.id}>"
+            )
+            self.logger.info(
+                "BLOCKED WORD ADDED: moderator=%s word=%r", message.author.id, value
+            )
             return
 
         if subcommand in {"удалить", "remove", "убрать"}:
             if not value:
-                raise CommandUsageError("Укажи точное слово или фразу, которую нужно удалить.")
+                raise CommandUsageError(
+                    "Укажи точное слово или фразу, которую нужно удалить."
+                )
             removed = self.database.remove_blocked_word(value)
             if removed is None:
                 await self._reply(message, "Такого слова в списке нет.")
                 return
             self.database.add_action(
-                "word_remove", moderator_id=message.author.id, channel_id=message.channel.id,
-                reason=f"Удалено правило: {removed}", matched_word=removed,
+                "word_remove",
+                moderator_id=message.author.id,
+                channel_id=message.channel.id,
+                reason=f"Удалено правило: {removed}",
+                matched_word=removed,
             )
             await self._reply(message, f"Убрал из списка: `{removed}`.")
-            await self._send_audit(f"**СЛОВО УДАЛЕНО** | `{removed}` | модератор: <@{message.author.id}>")
-            self.logger.info("BLOCKED WORD REMOVED: moderator=%s word=%r", message.author.id, removed)
+            await self._send_audit(
+                f"**СЛОВО УДАЛЕНО** | `{removed}` | модератор: <@{message.author.id}>"
+            )
+            self.logger.info(
+                "BLOCKED WORD REMOVED: moderator=%s word=%r", message.author.id, removed
+            )
             return
 
         if subcommand in {"список", "list"} and not value:
@@ -404,7 +522,9 @@ class DuneBot(discord.Client):
             body = "\n".join(f"• `{word}`" for word in shown)
             if len(words) > len(shown):
                 body += f"\n… и ещё {len(words) - len(shown)}."
-            await self._reply(message, f"**Запрещённые слова ({len(words)}):**\n{body}"[:1900])
+            await self._reply(
+                message, f"**Запрещённые слова ({len(words)}):**\n{body}"[:1900]
+            )
             return
 
         raise CommandUsageError(
@@ -414,9 +534,16 @@ class DuneBot(discord.Client):
     async def _command_delete_reply(self, message: discord.Message) -> None:
         reference = message.reference
         if reference is None or reference.message_id is None:
-            raise CommandUsageError("Чтобы удалить сообщение, ответь на него командой `Дюна удалить`.")
-        if reference.guild_id != self.settings.guild_id or reference.channel_id != message.channel.id:
-            raise CommandUsageError("Можно удалять только сообщение из этого же сервера и канала.")
+            raise CommandUsageError(
+                "Чтобы удалить сообщение, ответь на него командой `Дюна удалить`."
+            )
+        if (
+            reference.guild_id != self.settings.guild_id
+            or reference.channel_id != message.channel.id
+        ):
+            raise CommandUsageError(
+                "Можно удалять только сообщение из этого же сервера и канала."
+            )
 
         target_message: discord.Message | None = None
         if isinstance(reference.resolved, discord.Message):
@@ -424,14 +551,20 @@ class DuneBot(discord.Client):
         if target_message is None:
             target_message = await message.channel.fetch_message(reference.message_id)
 
-        target_author_permissions = getattr(target_message.author, "guild_permissions", None)
+        target_author_permissions = getattr(
+            target_message.author, "guild_permissions", None
+        )
         if (
             target_message.author.bot
             or target_message.author.id in self.settings.moderator_ids
             or target_message.author.id == message.guild.owner_id
-            or bool(target_author_permissions and target_author_permissions.administrator)
+            or bool(
+                target_author_permissions and target_author_permissions.administrator
+            )
         ):
-            raise CommandUsageError("Дюна удаляет этим способом только сообщения обычных участников.")
+            raise CommandUsageError(
+                "Дюна удаляет этим способом только сообщения обычных участников."
+            )
 
         try:
             await target_message.delete()
@@ -440,9 +573,12 @@ class DuneBot(discord.Client):
             return
 
         self.database.add_action(
-            "manual_delete", target_id=target_message.author.id,
-            moderator_id=message.author.id, channel_id=message.channel.id,
-            message_id=target_message.id, reason="Ручное удаление модератором",
+            "manual_delete",
+            target_id=target_message.author.id,
+            moderator_id=message.author.id,
+            channel_id=message.channel.id,
+            message_id=target_message.id,
+            reason="Ручное удаление модератором",
         )
         await self._reply(message, "Готово! Дюна убрал сообщение.")
         await self._send_audit(
@@ -451,7 +587,10 @@ class DuneBot(discord.Client):
         )
         self.logger.info(
             "MANUAL DELETE: message=%s author=%s moderator=%s channel=%s",
-            target_message.id, target_message.author.id, message.author.id, message.channel.id,
+            target_message.id,
+            target_message.author.id,
+            message.author.id,
+            message.channel.id,
         )
 
     async def _check_and_delete(self, message: discord.Message) -> None:
@@ -469,10 +608,18 @@ class DuneBot(discord.Client):
             self.logger.info("Сообщение %s уже удалено до обработки Дюной.", message.id)
             return
         except discord.Forbidden:
-            self.logger.error("Нет Manage Messages для удаления сообщения %s в канале %s.", message.id, message.channel.id)
+            self.logger.error(
+                "Нет Manage Messages для удаления сообщения %s в канале %s.",
+                message.id,
+                message.channel.id,
+            )
             self.database.add_action(
-                "auto_delete", target_id=message.author.id, channel_id=message.channel.id,
-                message_id=message.id, matched_word=matched_word, status="failed",
+                "auto_delete",
+                target_id=message.author.id,
+                channel_id=message.channel.id,
+                message_id=message.id,
+                matched_word=matched_word,
+                status="failed",
                 reason="Missing Permissions",
             )
             await self._send_audit(
@@ -481,22 +628,34 @@ class DuneBot(discord.Client):
             )
             return
         except discord.HTTPException as error:
-            self.logger.exception("Discord API не удалил сообщение %s: %s", message.id, error)
+            self.logger.exception(
+                "Discord API не удалил сообщение %s: %s", message.id, error
+            )
             self.database.add_action(
-                "auto_delete", target_id=message.author.id, channel_id=message.channel.id,
-                message_id=message.id, matched_word=matched_word, status="failed",
+                "auto_delete",
+                target_id=message.author.id,
+                channel_id=message.channel.id,
+                message_id=message.id,
+                matched_word=matched_word,
+                status="failed",
                 reason=str(error)[:300],
             )
             return
 
         self.database.add_action(
-            "auto_delete", target_id=message.author.id, channel_id=message.channel.id,
-            message_id=message.id, matched_word=matched_word,
+            "auto_delete",
+            target_id=message.author.id,
+            channel_id=message.channel.id,
+            message_id=message.id,
+            matched_word=matched_word,
             reason="Совпадение с запрещённым словом",
         )
         self.logger.info(
             "AUTO DELETE: message=%s author=%s channel=%s matched=%r",
-            message.id, message.author.id, message.channel.id, matched_word,
+            message.id,
+            message.author.id,
+            message.channel.id,
+            matched_word,
         )
         await self._send_audit(
             f"**АВТОУДАЛЕНИЕ** | участник: <@{message.author.id}> | "
@@ -509,29 +668,43 @@ class DuneBot(discord.Client):
         if bot_member is not None:
             return bot_member
         if self.user is None:
-            raise CommandUsageError("Дюна ещё не получил собственный профиль от Discord.")
+            raise CommandUsageError(
+                "Дюна ещё не получил собственный профиль от Discord."
+            )
         return await guild.fetch_member(self.user.id)
 
-    async def _resolve_member(self, guild: discord.Guild, member_id: int) -> discord.Member:
+    async def _resolve_member(
+        self, guild: discord.Guild, member_id: int
+    ) -> discord.Member:
         member = guild.get_member(member_id)
         if member is not None:
             return member
         try:
             return await guild.fetch_member(member_id)
         except discord.NotFound as error:
-            raise CommandUsageError("Участник с таким ID не найден на сервере.") from error
+            raise CommandUsageError(
+                "Участник с таким ID не найден на сервере."
+            ) from error
 
-    def _ensure_safe_target(self, guild: discord.Guild, target: discord.Member, moderator_id: int) -> None:
+    def _ensure_safe_target(
+        self, guild: discord.Guild, target: discord.Member, moderator_id: int
+    ) -> None:
         if target.bot:
             raise CommandUsageError("Дюна не применяет наказания к ботам.")
         if target.id == moderator_id:
             raise CommandUsageError("Нельзя применить эту команду к самому себе.")
         if target.id == guild.owner_id or target.id in self.settings.moderator_ids:
-            raise CommandUsageError("Дюна не применяет наказания к владельцу сервера и модераторам из .env.")
+            raise CommandUsageError(
+                "Дюна не применяет наказания к владельцу сервера и модераторам из .env."
+            )
         if target.guild_permissions.administrator:
-            raise CommandUsageError("Дюна не применяет наказания к участникам с Administrator.")
+            raise CommandUsageError(
+                "Дюна не применяет наказания к участникам с Administrator."
+            )
 
-    async def _resolve_text_channel(self, guild: discord.Guild, channel_id: int) -> discord.TextChannel:
+    async def _resolve_text_channel(
+        self, guild: discord.Guild, channel_id: int
+    ) -> discord.TextChannel:
         channel = guild.get_channel(channel_id)
         if channel is None:
             try:
@@ -554,9 +727,13 @@ class DuneBot(discord.Client):
         try:
             guild = self.get_guild(self.settings.guild_id)
             if guild is None:
-                self.logger.error("Сервер недоступен; запись в Discord-журнал пропущена.")
+                self.logger.error(
+                    "Сервер недоступен; запись в Discord-журнал пропущена."
+                )
                 return
-            channel = await self._resolve_text_channel(guild, self.settings.log_channel_id)
+            channel = await self._resolve_text_channel(
+                guild, self.settings.log_channel_id
+            )
             # Не отправляем сведения о модерации в канал, который виден @everyone.
             if channel.permissions_for(guild.default_role).view_channel:
                 self.logger.error(
@@ -564,9 +741,18 @@ class DuneBot(discord.Client):
                     self.settings.log_channel_id,
                 )
                 return
-            await channel.send(content[:1900], allowed_mentions=discord.AllowedMentions.none())
-        except (CommandUsageError, discord.Forbidden, discord.NotFound, discord.HTTPException):
-            self.logger.exception("Не удалось отправить запись в закрытый журнал Discord.")
+            await channel.send(
+                content[:1900], allowed_mentions=discord.AllowedMentions.none()
+            )
+        except (
+            CommandUsageError,
+            discord.Forbidden,
+            discord.NotFound,
+            discord.HTTPException,
+        ):
+            self.logger.exception(
+                "Не удалось отправить запись в закрытый журнал Discord."
+            )
 
     def _require_single_target(self, rest: str) -> int:
         try:

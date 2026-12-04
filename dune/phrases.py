@@ -31,18 +31,24 @@ class PhraseBook:
             raise PhraseFileError(f"Не удалось прочитать {path}: {error}") from error
 
         if not isinstance(raw, dict):
-            raise PhraseFileError("Верхний уровень phrases.json должен быть JSON-объектом.")
+            raise PhraseFileError(
+                "Верхний уровень phrases.json должен быть JSON-объектом."
+            )
 
         categories: dict[str, list[str]] = {}
         for category in ("warn", "mute"):
             phrases = raw.get(category)
             if not isinstance(phrases, list) or not phrases:
-                raise PhraseFileError(f"Категория {category!r} должна содержать хотя бы одну фразу.")
+                raise PhraseFileError(
+                    f"Категория {category!r} должна содержать хотя бы одну фразу."
+                )
 
             clean_phrases: list[str] = []
             for index, phrase in enumerate(phrases, start=1):
                 if not isinstance(phrase, str) or not phrase.strip():
-                    raise PhraseFileError(f"Пустая или некорректная фраза: {category}[{index}].")
+                    raise PhraseFileError(
+                        f"Пустая или некорректная фраза: {category}[{index}]."
+                    )
                 try:
                     fields = {
                         field_name
@@ -50,7 +56,9 @@ class PhraseBook:
                         if field_name is not None
                     }
                 except ValueError as error:
-                    raise PhraseFileError(f"Ошибка шаблона в {category}[{index}]: {error}") from error
+                    raise PhraseFileError(
+                        f"Ошибка шаблона в {category}[{index}]: {error}"
+                    ) from error
 
                 unknown_fields = fields - _ALLOWED_FIELDS
                 if unknown_fields:
@@ -58,7 +66,9 @@ class PhraseBook:
                         f"Неизвестные подстановки в {category}[{index}]: {', '.join(sorted(unknown_fields))}."
                     )
                 if "user" not in fields:
-                    raise PhraseFileError(f"В каждой фразе {category}[{index}] должна быть подстановка {{user}}.")
+                    raise PhraseFileError(
+                        f"В каждой фразе {category}[{index}] должна быть подстановка {{user}}."
+                    )
                 clean_phrases.append(phrase.strip())
 
             categories[category] = clean_phrases
@@ -79,11 +89,15 @@ class PhraseBook:
         )
 
     @staticmethod
-    def render(template: str, *, user: str, duration: str = "", reason: str = "") -> str:
+    def render(
+        template: str, *, user: str, duration: str = "", reason: str = ""
+    ) -> str:
         """Подставляет значения в заранее проверенный шаблон фразы."""
         return template.format(user=user, duration=duration, reason=reason)
 
-    def pick(self, category: str, *, user: str, duration: str = "", reason: str = "") -> str:
+    def pick(
+        self, category: str, *, user: str, duration: str = "", reason: str = ""
+    ) -> str:
         """Выбирает и сразу форматирует случайную фразу."""
         template = self.choose(category)
         return self.render(template, user=user, duration=duration, reason=reason)

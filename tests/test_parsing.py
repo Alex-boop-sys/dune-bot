@@ -1,7 +1,17 @@
 import pytest
 
-from dune.command_parser import CommandUsageError, parse_moderation_arguments, parse_optional_target
-from dune.parsing import normalize_text, parse_channel_id, parse_dune_command, parse_duration, parse_user_id
+from dune.command_parser import (
+    CommandUsageError,
+    parse_moderation_arguments,
+    parse_optional_target,
+)
+from dune.parsing import (
+    normalize_text,
+    parse_channel_id,
+    parse_dune_command,
+    parse_duration,
+    parse_user_id,
+)
 
 
 def test_parse_dune_command():

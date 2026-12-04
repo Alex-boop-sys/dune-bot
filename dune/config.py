@@ -33,7 +33,9 @@ def _read_id_list(name: str) -> frozenset[int]:
     raw = _required(name)
     parts = [part.strip() for part in raw.replace(";", ",").split(",") if part.strip()]
     if not parts or any(not part.isdecimal() for part in parts):
-        raise ConfigError(f"{name}: укажите один или несколько числовых ID через запятую.")
+        raise ConfigError(
+            f"{name}: укажите один или несколько числовых ID через запятую."
+        )
     return frozenset(int(part) for part in parts)
 
 

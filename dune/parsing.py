@@ -8,13 +8,14 @@ from __future__ import annotations
 import re
 import unicodedata
 
-
 DUNE_COMMAND_RE = re.compile(
     r"^\s*дюна\s+(?P<command>\S+)(?:\s+(?P<rest>[\s\S]*))?\s*$",
     re.IGNORECASE,
 )
 
-_DURATION_RE = re.compile(r"^(?P<amount>\d+)\s*(?P<unit>m|min|м|мин|h|hr|ч|час|d|д|дн|w|нед)$", re.IGNORECASE)
+_DURATION_RE = re.compile(
+    r"^(?P<amount>\d+)\s*(?P<unit>m|min|м|мин|h|hr|ч|час|d|д|дн|w|нед)$", re.IGNORECASE
+)
 _USER_MENTION_RE = re.compile(r"^<@!?(\d+)>$")
 _CHANNEL_MENTION_RE = re.compile(r"^<#(\d+)>$")
 
