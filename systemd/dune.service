@@ -1,0 +1,23 @@
+[Unit]
+Description=Dune Discord moderation bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dune
+Group=dune
+WorkingDirectory=/opt/dune
+ExecStart=/opt/dune/.venv/bin/python /opt/dune/main.py
+Restart=on-failure
+RestartSec=5
+
+# Бот не требует root и записывает данные только в свои каталоги.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/dune/data /opt/dune/logs
+
+[Install]
+WantedBy=multi-user.target
