@@ -13,18 +13,22 @@ from dune.parsing import parse_duration
 
 
 class _ChannelProxy:
-    """Адаптер канала: позволяет переиспользовать обработчики текстовых команд."""
+    """Адаптер для приватных ответов существующих обработчиков."""
 
-    def __init__(self, channel: discord.abc.Messageable) -> None:
-        self._channel = channel
-        self.id = channel.id
+    def __init__(self, interaction: discord.Interaction) -> None:
+        self.interaction = interaction
+        self.id = interaction.channel_id
 
     async def send(self, content: str, **kwargs):
-        # У slash-вызова нет исходного Message для reply.
+        # Внутренние ответы обработчика (например, ошибка отправки объявления)
+        # направляем в ephemeral follow-up, а не в общий канал.
         kwargs.pop("reference", None)
         kwargs.pop("mention_author", None)
-        return await self._channel.send(content, **kwargs)
-
+        return await self.interaction.followup.send(
+            content[:1900],
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
 
 def register_slash_commands(bot: discord.Client, settings, logger: logging.Logger) -> None:
     """Регистрирует команды на клиенте и синхронизирует их только с GUILD_ID."""
@@ -65,7 +69,7 @@ def register_slash_commands(bot: discord.Client, settings, logger: logging.Logge
         proxy = SimpleNamespace(
             guild=interaction.guild,
             author=interaction.user,
-            channel=_ChannelProxy(interaction.channel),
+            channel=_ChannelProxy(interaction),
         )
 
         try:
