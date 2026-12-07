@@ -16,7 +16,7 @@ from dune.config import Settings
 from dune.database import Database
 from dune.parsing import parse_dune_command
 from dune.phrases import PhraseBook
-from dune.word_filter import find_blocked_word
+from dune.word_filter import find_blocked_content
 
 COMMAND_ALIASES = {
     "варн": "warn",
@@ -174,9 +174,8 @@ class DuneBot(discord.Client):
         self, before: discord.Message, after: discord.Message
     ) -> None:
         try:
-            if before.content == after.content or not self._is_target_guild_message(
-                after
-            ):
+            # Проверяем и изменения вложений, даже если текст не изменился.
+            if not self._is_target_guild_message(after):
                 return
             if self._is_exempt_author(after):
                 return
@@ -597,72 +596,126 @@ class DuneBot(discord.Client):
         )
 
     async def _check_and_delete(self, message: discord.Message) -> None:
+        """Проверяет текст, имена вложений и ссылки, затем удаляет сообщение."""
+
         words = self.database.get_blocked_words()
+
         if not words:
             return
-        matched_word = find_blocked_word(message.content, words)
-        if matched_word is None:
+
+        # Собираем имена прикреплённых файлов.
+        attachment_names = [
+            attachment.filename
+            for attachment in message.attachments
+            if attachment.filename
+        ]
+
+        # Здесь будут ссылки на медиа из Discord Embed.
+        media_urls: list[str] = []
+
+        for embed in message.embeds:
+            # Основная ссылка, изображение, миниатюра, видео и источник.
+            urls = (
+                getattr(embed, "url", None),
+                getattr(getattr(embed, "image", None), "url", None),
+                getattr(getattr(embed, "thumbnail", None), "url", None),
+                getattr(getattr(embed, "video", None), "url", None),
+                getattr(getattr(embed, "author", None), "url", None),
+                getattr(getattr(embed, "provider", None), "url", None),
+            )
+
+            media_urls.extend(str(url) for url in urls if url)
+
+        # Проверяем все источники одним механизмом.
+        match = find_blocked_content(
+            message.content,
+            words,
+            attachment_names=attachment_names,
+            media_urls=media_urls,
+        )
+
+        if match is None:
             return
+
+        matched_word, match_source = match
 
         try:
             await message.delete()
+
         except discord.NotFound:
-            # Сообщение удалили раньше — это ожидаемая гонка, а не ошибка бота.
-            self.logger.info("Сообщение %s уже удалено до обработки Дюной.", message.id)
-            return
-        except discord.Forbidden:
-            self.logger.error(
-                "Нет Manage Messages для удаления сообщения %s в канале %s.",
+            # Сообщение удалили раньше — это нормальная ситуация.
+            self.logger.info(
+                "Сообщение %s уже удалено до обработки Дюной.",
                 message.id,
-                message.channel.id,
-            )
-            self.database.add_action(
-                "auto_delete",
-                target_id=message.author.id,
-                channel_id=message.channel.id,
-                message_id=message.id,
-                matched_word=matched_word,
-                status="failed",
-                reason="Missing Permissions",
-            )
-            await self._send_audit(
-                f"**НЕ УДАЛОСЬ УДАЛИТЬ** | участник: <@{message.author.id}> | "
-                f"канал: <#{message.channel.id}> | совпадение: `{matched_word}` | нет Manage Messages"
-            )
-            return
-        except discord.HTTPException as error:
-            self.logger.exception(
-                "Discord API не удалил сообщение %s: %s", message.id, error
-            )
-            self.database.add_action(
-                "auto_delete",
-                target_id=message.author.id,
-                channel_id=message.channel.id,
-                message_id=message.id,
-                matched_word=matched_word,
-                status="failed",
-                reason=str(error)[:300],
             )
             return
 
+        except discord.Forbidden:
+            self.logger.error(
+                "Нет Manage Messages для сообщения %s в канале %s.",
+                message.id,
+                message.channel.id,
+            )
+
+            self.database.add_action(
+                "auto_delete",
+                target_id=message.author.id,
+                channel_id=message.channel.id,
+                message_id=message.id,
+                matched_word=matched_word,
+                status="failed",
+                reason=f"Missing Permissions; совпадение в {match_source}",
+            )
+
+            await self._send_audit(
+                f"**НЕ УДАЛОСЬ УДАЛИТЬ** | участник: <@{message.author.id}> | "
+                f"канал: <#{message.channel.id}> | "
+                f"совпадение: `{matched_word}` | источник: {match_source}"
+            )
+            return
+
+        except discord.HTTPException as error:
+            self.logger.exception(
+                "Discord API не удалил сообщение %s: %s",
+                message.id,
+                error,
+            )
+
+            self.database.add_action(
+                "auto_delete",
+                target_id=message.author.id,
+                channel_id=message.channel.id,
+                message_id=message.id,
+                matched_word=matched_word,
+                status="failed",
+                reason=f"{str(error)[:240]}; совпадение в {match_source}",
+            )
+            return
+
+        # Сообщение успешно удалено — записываем событие.
         self.database.add_action(
             "auto_delete",
             target_id=message.author.id,
             channel_id=message.channel.id,
             message_id=message.id,
             matched_word=matched_word,
-            reason="Совпадение с запрещённым словом",
+            reason=f"Совпадение в {match_source}",
         )
+
         self.logger.info(
-            "AUTO DELETE: message=%s author=%s channel=%s matched=%r",
+            "AUTO DELETE: message=%s author=%s channel=%s matched=%r source=%s",
             message.id,
             message.author.id,
             message.channel.id,
             matched_word,
+            match_source,
         )
+
         await self._send_audit(
             f"**АВТОУДАЛЕНИЕ** | участник: <@{message.author.id}> | "
-            f"канал: <#{message.channel.id}> | совпадение: `{matched_word}` | сообщение: `{message.id}`"
+            f"канал: <#{message.channel.id}> | "
+            f"совпадение: `{matched_word}` | источник: {match_source} | "
+            f"сообщение: `{message.id}`"
         )
 
     async def _resolve_bot_member(self, guild: discord.Guild) -> discord.Member:
