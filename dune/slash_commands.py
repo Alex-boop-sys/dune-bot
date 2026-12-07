@@ -262,8 +262,6 @@ def register_slash_commands(
         await _run_private(interaction, settings, logger, operation)
 
     @words_group.command(name="список", description="Показать запрещённые слова")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(moderate_members=True)
     async def words_list(interaction: discord.Interaction) -> None:
         async def operation(proxy: SimpleNamespace) -> None:
             await bot._command_words(proxy, "список")
