@@ -9,6 +9,7 @@ import discord
 from discord import app_commands
 
 from dune.command_parser import CommandUsageError
+from dune.parsing import parse_duration
 
 
 class _ChannelProxy:
@@ -51,7 +52,7 @@ def register_slash_commands(bot: discord.Client, settings, logger: logging.Logge
             )
             return
 
-        if not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):
+        if not isinstance(interaction.channel, discord.TextChannel):
             await interaction.response.send_message(
                 "Используй команду в текстовом канале сервера.", ephemeral=True
             )
@@ -71,6 +72,10 @@ def register_slash_commands(bot: discord.Client, settings, logger: logging.Logge
             if action in {"warn", "mute"}:
                 parts = [str(target.id)]
                 if action == "mute":
+                    try:
+                        parse_duration(duration or "10m")
+                    except ValueError as error:
+                        raise CommandUsageError(str(error)) from error
                     parts.append(duration or "10m")
                 parts.append(str(interaction.channel_id))
                 if reason.strip():
@@ -163,6 +168,8 @@ def register_slash_commands(bot: discord.Client, settings, logger: logging.Logge
             return
         try:
             guild = discord.Object(id=settings.guild_id)
+            # Commands are copied into the server scope, not published globally.
+            tree.copy_global_to(guild=guild)
             synced = await tree.sync(guild=guild)
             bot._slash_commands_synced = True
             logger.info(
