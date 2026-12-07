@@ -25,6 +25,7 @@ def test_registers_expected_slash_commands_and_word_subcommands():
         "слова",
         "удалить",
         "помощь",
+        "сказать",
     }
 
     words_group = commands["слова"]
@@ -32,3 +33,8 @@ def test_registers_expected_slash_commands_and_word_subcommands():
     assert words_subcommands == {"добавить", "удалить", "список"}
     assert words_group.guild_only is True
     assert words_group.default_permissions.moderate_members is True
+
+    say_command = commands["сказать"]
+    assert say_command.guild_only is True
+    assert say_command.default_permissions.moderate_members is True
+    assert say_command.parameters[0].max_length == 1500
