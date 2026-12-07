@@ -290,6 +290,52 @@ def register_slash_commands(
 
         await _run_private(interaction, settings, logger, operation)
 
+    @tree.command(name="сказать", description="Отправить сообщение от имени Дюны")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.describe(
+        текст="Текст сообщения от имени Дюны; упоминания не вызывают уведомлений"
+    )
+    async def say(
+        interaction: discord.Interaction,
+        текст: app_commands.Range[str, 1, 1500],
+    ) -> None:
+        async def operation(proxy: SimpleNamespace) -> str:
+            channel = interaction.channel
+            if not isinstance(channel, discord.TextChannel):
+                raise CommandUsageError(
+                    "Эта команда работает только в обычном текстовом канале."
+                )
+
+            message_text = текст.strip()
+            if not message_text:
+                raise CommandUsageError("Нельзя отправить пустое сообщение.")
+
+            # Публикуем только сам текст: команда и личность модератора не раскрываются.
+            # Явно запрещаем любые уведомления от @everyone, ролей и пользователей.
+            sent_message = await channel.send(
+                message_text,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+
+            await bot._send_audit(
+                "**СООБЩЕНИЕ ОТ ДЮНЫ**\\n"
+                f"Модератор: <@{interaction.user.id}> (\`{interaction.user.id}\`)\\n"
+                f"Канал: <#{channel.id}>\\n"
+                f"Сообщение: {sent_message.jump_url}\\n"
+                f"Текст:\\n{message_text}"
+            )
+            logger.info(
+                "SAY: moderator=%s channel=%s message=%s text=%r",
+                interaction.user.id,
+                channel.id,
+                sent_message.id,
+                message_text,
+            )
+            return "Сообщение опубликовано от имени Дюны."
+
+        await _run_private(interaction, settings, logger, operation)
+
     @tree.command(name="помощь", description="Показать справку по командам Дюны")
     @app_commands.guild_only()
     @app_commands.default_permissions(moderate_members=True)
