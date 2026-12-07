@@ -184,4 +184,5 @@ def register_slash_commands(bot: discord.Client, settings, logger: logging.Logge
         except discord.HTTPException:
             logger.exception("Не удалось синхронизировать слэш-команды Discord.")
 
-    bot.add_listener(sync_commands, "on_ready")
+    # discord.Client не поддерживает add_listener; DuneBot вызывает callback из on_ready.
+    bot._sync_slash_commands = sync_commands
