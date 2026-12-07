@@ -37,4 +37,8 @@ def test_registers_expected_slash_commands_and_word_subcommands():
     say_command = commands["сказать"]
     assert say_command.guild_only is True
     assert say_command.default_permissions.moderate_members is True
-    assert say_command.parameters[0].max_length == 1500
+    # Проверяем JSON-параметр, который discord.py отправляет в Discord API.
+    say_option = say_command.to_dict(bot.tree)["options"][0]
+    assert say_option["type"] == discord.AppCommandOptionType.string.value
+    assert say_option["min_length"] == 1
+    assert say_option["max_length"] == 1500
