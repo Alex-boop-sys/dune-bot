@@ -16,6 +16,7 @@ from dune.config import Settings
 from dune.database import Database
 from dune.parsing import parse_dune_command
 from dune.phrases import PhraseBook
+from dune.slash_commands import register_slash_commands
 from dune.word_filter import find_blocked_content
 
 COMMAND_ALIASES = {
@@ -64,6 +65,7 @@ class DuneBot(discord.Client):
         self.phrases = phrases
         self.logger = logger
         self._startup_logged = False
+        register_slash_commands(self, settings, logger)
 
     async def on_ready(self) -> None:
         guild = self.get_guild(self.settings.guild_id)
@@ -353,7 +355,9 @@ class DuneBot(discord.Client):
             f"Срок: {duration_label} | канал уведомления: <#{destination.id}>\nПричина: {reason}"
         )
 
-    async def _command_unmute(self, message: discord.Message, rest: str) -> None:
+    async def _command_unmute(
+        self, message: discord.Message, rest: str, *, announce: bool = True
+    ) -> None:
         target_id = self._require_single_target(rest)
         guild = message.guild
         assert guild is not None
@@ -380,9 +384,10 @@ class DuneBot(discord.Client):
             channel_id=message.channel.id,
             reason="Мут снят модератором",
         )
-        await self._reply(
-            message, f"{target.mention}, Дюна снял с тебя мут. Веди себя прилично!"
-        )
+        if announce:
+            await self._reply(
+                message, f"{target.mention}, Дюна снял с тебя мут. Веди себя прилично!"
+            )
         await self._send_audit(
             f"**UNMUTE** | участник: <@{target.id}> | модератор: <@{message.author.id}>"
         )
