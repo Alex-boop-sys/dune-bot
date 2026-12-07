@@ -89,7 +89,7 @@ def register_slash_commands(bot: discord.Client, settings, logger: logging.Logge
                     else f"Мут для {target.mention} применён."
                 )
             else:
-                await bot._command_unmute(proxy, str(target.id))
+                await bot._command_unmute(proxy, str(target.id), announce=False)
                 result = f"Мут для {target.mention} снят."
             await interaction.followup.send(result, ephemeral=True)
         except CommandUsageError as error:
