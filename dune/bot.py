@@ -16,6 +16,7 @@ from dune.config import Settings
 from dune.database import Database
 from dune.parsing import parse_dune_command
 from dune.phrases import PhraseBook
+from dune.slash_commands import register_slash_commands
 from dune.word_filter import find_blocked_content
 
 COMMAND_ALIASES = {
@@ -64,6 +65,7 @@ class DuneBot(discord.Client):
         self.phrases = phrases
         self.logger = logger
         self._startup_logged = False
+        register_slash_commands(self, settings, logger)
 
     async def on_ready(self) -> None:
         guild = self.get_guild(self.settings.guild_id)
