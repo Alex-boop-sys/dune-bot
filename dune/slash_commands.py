@@ -39,7 +39,6 @@ class _ChannelProxy:
 
 
 async def _run_private(
-    bot: discord.Client,
     interaction: discord.Interaction,
     settings,
     logger: logging.Logger,
@@ -165,7 +164,7 @@ def register_slash_commands(
             await bot._command_unmute(proxy, str(target.id), announce=False)
             return f"Мут для {target.mention} снят."
 
-        await _run_private(bot, interaction, settings, logger, operation)
+        await _run_private(interaction, settings, logger, operation)
 
     @tree.command(name="варн", description="Выдать предупреждение участнику")
     @app_commands.guild_only()
@@ -224,7 +223,7 @@ def register_slash_commands(
         async def operation(proxy: SimpleNamespace) -> None:
             await bot._command_stats(proxy, str(участник.id))
 
-        await _run_private(bot, interaction, settings, logger, operation)
+        await _run_private(interaction, settings, logger, operation)
 
     @tree.command(name="журнал", description="Показать последние действия Дюны")
     @app_commands.guild_only()
@@ -237,7 +236,7 @@ def register_slash_commands(
             rest = str(участник.id) if участник is not None else ""
             await bot._command_journal(proxy, rest)
 
-        await _run_private(bot, interaction, settings, logger, operation)
+        await _run_private(interaction, settings, logger, operation)
 
     words_group = app_commands.Group(
         name="слова",
@@ -252,7 +251,7 @@ def register_slash_commands(
         async def operation(proxy: SimpleNamespace) -> None:
             await bot._command_words(proxy, f"добавить {слово}")
 
-        await _run_private(bot, interaction, settings, logger, operation)
+        await _run_private(interaction, settings, logger, operation)
 
     @words_group.command(name="удалить", description="Убрать слово или фразу из списка")
     @app_commands.guild_only()
@@ -262,7 +261,7 @@ def register_slash_commands(
         async def operation(proxy: SimpleNamespace) -> None:
             await bot._command_words(proxy, f"удалить {слово}")
 
-        await _run_private(bot, interaction, settings, logger, operation)
+        await _run_private(interaction, settings, logger, operation)
 
     @words_group.command(name="список", description="Показать запрещённые слова")
     @app_commands.guild_only()
@@ -271,7 +270,7 @@ def register_slash_commands(
         async def operation(proxy: SimpleNamespace) -> None:
             await bot._command_words(proxy, "список")
 
-        await _run_private(bot, interaction, settings, logger, operation)
+        await _run_private(interaction, settings, logger, operation)
 
     tree.add_command(words_group)
 
@@ -293,7 +292,7 @@ def register_slash_commands(
             )
             await bot._command_delete_reply(proxy)
 
-        await _run_private(bot, interaction, settings, logger, operation)
+        await _run_private(interaction, settings, logger, operation)
 
     @tree.command(name="помощь", description="Показать справку по командам Дюны")
     @app_commands.guild_only()
@@ -307,7 +306,7 @@ def register_slash_commands(
                 "/удалить, /помощь."
             )
 
-        await _run_private(bot, interaction, settings, logger, operation)
+        await _run_private(interaction, settings, logger, operation)
 
     async def sync_commands() -> None:
         if bot._slash_commands_synced:
