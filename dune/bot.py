@@ -355,7 +355,9 @@ class DuneBot(discord.Client):
             f"Срок: {duration_label} | канал уведомления: <#{destination.id}>\nПричина: {reason}"
         )
 
-    async def _command_unmute(self, message: discord.Message, rest: str) -> None:
+    async def _command_unmute(
+        self, message: discord.Message, rest: str, *, announce: bool = True
+    ) -> None:
         target_id = self._require_single_target(rest)
         guild = message.guild
         assert guild is not None
@@ -382,9 +384,10 @@ class DuneBot(discord.Client):
             channel_id=message.channel.id,
             reason="Мут снят модератором",
         )
-        await self._reply(
-            message, f"{target.mention}, Дюна снял с тебя мут. Веди себя прилично!"
-        )
+        if announce:
+            await self._reply(
+                message, f"{target.mention}, Дюна снял с тебя мут. Веди себя прилично!"
+            )
         await self._send_audit(
             f"**UNMUTE** | участник: <@{target.id}> | модератор: <@{message.author.id}>"
         )
