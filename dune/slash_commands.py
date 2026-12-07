@@ -1,9 +1,10 @@
-"""Слэш-команды модерации Дюны."""
+"""Приватные слэш-команды Дюны."""
 
 from __future__ import annotations
 
 import logging
 from types import SimpleNamespace
+from typing import Awaitable, Callable
 
 import discord
 from discord import app_commands
@@ -13,15 +14,15 @@ from dune.parsing import parse_duration
 
 
 class _ChannelProxy:
-    """Адаптер для приватных ответов существующих обработчиков."""
+    """Адаптер: ответы старых обработчиков уходят в ephemeral follow-up."""
 
     def __init__(self, interaction: discord.Interaction) -> None:
         self.interaction = interaction
         self.id = interaction.channel_id
 
     async def send(self, content: str, **kwargs):
-        # Внутренние ответы обработчика (например, ошибка отправки объявления)
-        # направляем в ephemeral follow-up, а не в общий канал.
+        # Существующие обработчики используют channel.send() для ответов.
+        # В slash-вызове эти ответы должны оставаться приватными.
         kwargs.pop("reference", None)
         kwargs.pop("mention_author", None)
         return await self.interaction.followup.send(
@@ -30,8 +31,97 @@ class _ChannelProxy:
             allowed_mentions=discord.AllowedMentions.none(),
         )
 
-def register_slash_commands(bot: discord.Client, settings, logger: logging.Logger) -> None:
-    """Регистрирует команды на клиенте и синхронизирует их только с GUILD_ID."""
+    async def fetch_message(self, message_id: int) -> discord.Message:
+        channel = self.interaction.channel
+        if not isinstance(channel, discord.TextChannel):
+            raise CommandUsageError("Используй команду в обычном текстовом канале.")
+        return await channel.fetch_message(message_id)
+
+
+async def _run_private(
+    bot: discord.Client,
+    interaction: discord.Interaction,
+    settings,
+    logger: logging.Logger,
+    operation: Callable[[SimpleNamespace], Awaitable[str | None]],
+) -> None:
+    """Проверяет доступ и запускает общий обработчик с приватным ответом."""
+    if interaction.guild_id != settings.guild_id or interaction.guild is None:
+        await interaction.response.send_message(
+            "Дюна работает только на настроенном сервере.", ephemeral=True
+        )
+        return
+
+    if interaction.user.id not in settings.moderator_ids:
+        await interaction.response.send_message(
+            "Эта команда доступна только модераторам Дюны.", ephemeral=True
+        )
+        return
+
+    if not isinstance(interaction.channel, discord.TextChannel):
+        await interaction.response.send_message(
+            "Используй команду в обычном текстовом канале сервера.",
+            ephemeral=True,
+        )
+        return
+
+    await interaction.response.defer(ephemeral=True, thinking=True)
+
+    proxy = SimpleNamespace(
+        guild=interaction.guild,
+        author=interaction.user,
+        channel=_ChannelProxy(interaction),
+        reference=None,
+    )
+
+    try:
+        result = await operation(proxy)
+        if result:
+            await interaction.followup.send(
+                result[:1900],
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+    except CommandUsageError as error:
+        await interaction.followup.send(
+            str(error),
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+    except discord.NotFound:
+        await interaction.followup.send(
+            "Участник, канал или сообщение не найдено.",
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+    except discord.Forbidden:
+        logger.warning(
+            "Discord отказал в slash-команде %s от модератора %s.",
+            interaction.command.name if interaction.command else "unknown",
+            interaction.user.id,
+        )
+        await interaction.followup.send(
+            "У Дюны не хватает прав для этого действия. Проверь разрешения и иерархию ролей.",
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+    except Exception:
+        logger.exception(
+            "Ошибка slash-команды %s от модератора %s.",
+            interaction.command.name if interaction.command else "unknown",
+            interaction.user.id,
+        )
+        await interaction.followup.send(
+            "Дюна споткнулся. Ошибка записана в технический журнал.",
+            ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+
+
+def register_slash_commands(
+    bot: discord.Client, settings, logger: logging.Logger
+) -> None:
+    """Регистрирует приватные команды только для сервера из GUILD_ID."""
     tree = app_commands.CommandTree(bot)
     bot.tree = tree
     bot._slash_commands_synced = False
@@ -44,89 +134,46 @@ def register_slash_commands(bot: discord.Client, settings, logger: logging.Logge
         reason: str = "",
         duration: str = "",
     ) -> None:
-        if interaction.guild_id != settings.guild_id or interaction.guild is None:
-            await interaction.response.send_message(
-                "Дюна работает только на настроенном сервере.", ephemeral=True
-            )
-            return
+        async def operation(proxy: SimpleNamespace) -> str:
+            parts = [str(target.id)]
 
-        if interaction.user.id not in settings.moderator_ids:
-            await interaction.response.send_message(
-                "Эта команда доступна только модераторам Дюны.", ephemeral=True
-            )
-            return
+            if action == "mute":
+                # Используем настройку из .env, если длительность не задана явно.
+                default_duration = f"{settings.mute_default_seconds // 60}m"
+                selected_duration = duration.strip() or default_duration
+                try:
+                    parse_duration(selected_duration)
+                except ValueError as error:
+                    raise CommandUsageError(str(error)) from error
+                parts.append(selected_duration)
 
-        if not isinstance(interaction.channel, discord.TextChannel):
-            await interaction.response.send_message(
-                "Используй команду в текстовом канале сервера.", ephemeral=True
-            )
-            return
+            # Slash-команда публикует объявление в канале её вызова.
+            parts.append(str(interaction.channel_id))
+            if reason.strip():
+                parts.append(reason.strip())
 
-        await interaction.response.defer(ephemeral=True, thinking=True)
-
-        # Прокси позволяет вызвать существующие проверенные обработчики:
-        # история, защита целей, роли, фразы и публичное уведомление остаются общими.
-        proxy = SimpleNamespace(
-            guild=interaction.guild,
-            author=interaction.user,
-            channel=_ChannelProxy(interaction),
-        )
-
-        try:
             if action in {"warn", "mute"}:
-                parts = [str(target.id)]
-                if action == "mute":
-                    try:
-                        parse_duration(duration or "10m")
-                    except ValueError as error:
-                        raise CommandUsageError(str(error)) from error
-                    parts.append(duration or "10m")
-                parts.append(str(interaction.channel_id))
-                if reason.strip():
-                    parts.append(reason.strip())
                 await bot._command_moderation(
                     proxy, " ".join(parts), is_mute=(action == "mute")
                 )
-                result = (
+                return (
                     f"Предупреждение для {target.mention} выдано."
                     if action == "warn"
                     else f"Мут для {target.mention} применён."
                 )
-            else:
-                await bot._command_unmute(proxy, str(target.id), announce=False)
-                result = f"Мут для {target.mention} снят."
-            await interaction.followup.send(result, ephemeral=True)
-        except CommandUsageError as error:
-            await interaction.followup.send(str(error), ephemeral=True)
-        except discord.NotFound:
-            await interaction.followup.send(
-                "Участник или канал не найден.", ephemeral=True
-            )
-        except discord.Forbidden:
-            logger.warning(
-                "Discord отказал в slash-команде %s от модератора %s.",
-                action,
-                interaction.user.id,
-            )
-            await interaction.followup.send(
-                "У Дюны не хватает прав или роль бота находится слишком низко.",
-                ephemeral=True,
-            )
-        except Exception:
-            logger.exception(
-                "Ошибка slash-команды %s от модератора %s.",
-                action,
-                interaction.user.id,
-            )
-            await interaction.followup.send(
-                "Дюна споткнулся. Ошибка записана в технический журнал.",
-                ephemeral=True,
-            )
+
+            await bot._command_unmute(proxy, str(target.id), announce=False)
+            return f"Мут для {target.mention} снят."
+
+        await _run_private(bot, interaction, settings, logger, operation)
 
     @tree.command(name="варн", description="Выдать предупреждение участнику")
     @app_commands.guild_only()
     @app_commands.default_permissions(moderate_members=True)
-    @app_commands.describe(участник="Кому выдать предупреждение", причина="Причина (необязательно)")
+    @app_commands.describe(
+        участник="Кому выдать предупреждение",
+        причина="Причина (необязательно)",
+    )
     async def warn(
         interaction: discord.Interaction,
         участник: discord.Member,
@@ -141,13 +188,13 @@ def register_slash_commands(bot: discord.Client, settings, logger: logging.Logge
     @app_commands.default_permissions(moderate_members=True)
     @app_commands.describe(
         участник="Кого ограничить",
-        длительность="Например 10m, 2h или 1d (по умолчанию 10m)",
+        длительность="Например 10m, 2h или 1d; по умолчанию из .env",
         причина="Причина (необязательно)",
     )
     async def mute(
         interaction: discord.Interaction,
         участник: discord.Member,
-        длительность: str = "10m",
+        длительность: str = "",
         причина: str = "",
     ) -> None:
         await run_moderation(
@@ -167,12 +214,107 @@ def register_slash_commands(bot: discord.Client, settings, logger: logging.Logge
     ) -> None:
         await run_moderation(interaction, action="unmute", target=участник)
 
+    @tree.command(name="статистика", description="Показать статистику участника")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.describe(участник="Чью статистику показать")
+    async def stats(
+        interaction: discord.Interaction, участник: discord.Member
+    ) -> None:
+        async def operation(proxy: SimpleNamespace) -> None:
+            await bot._command_stats(proxy, str(участник.id))
+
+        await _run_private(bot, interaction, settings, logger, operation)
+
+    @tree.command(name="журнал", description="Показать последние действия Дюны")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.describe(участник="Фильтр по участнику (необязательно)")
+    async def journal(
+        interaction: discord.Interaction, участник: discord.Member | None = None
+    ) -> None:
+        async def operation(proxy: SimpleNamespace) -> None:
+            rest = str(участник.id) if участник is not None else ""
+            await bot._command_journal(proxy, rest)
+
+        await _run_private(bot, interaction, settings, logger, operation)
+
+    words_group = app_commands.Group(
+        name="слова",
+        description="Управление списком запрещённых слов и фраз",
+    )
+
+    @words_group.command(name="добавить", description="Добавить слово или фразу")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.describe(слово="Слово или фраза, максимум 80 символов")
+    async def words_add(interaction: discord.Interaction, слово: str) -> None:
+        async def operation(proxy: SimpleNamespace) -> None:
+            await bot._command_words(proxy, f"добавить {слово}")
+
+        await _run_private(bot, interaction, settings, logger, operation)
+
+    @words_group.command(name="удалить", description="Убрать слово или фразу из списка")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.describe(слово="Точное слово или фраза из списка")
+    async def words_remove(interaction: discord.Interaction, слово: str) -> None:
+        async def operation(proxy: SimpleNamespace) -> None:
+            await bot._command_words(proxy, f"удалить {слово}")
+
+        await _run_private(bot, interaction, settings, logger, operation)
+
+    @words_group.command(name="список", description="Показать запрещённые слова")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(moderate_members=True)
+    async def words_list(interaction: discord.Interaction) -> None:
+        async def operation(proxy: SimpleNamespace) -> None:
+            await bot._command_words(proxy, "список")
+
+        await _run_private(bot, interaction, settings, logger, operation)
+
+    tree.add_command(words_group)
+
+    @tree.command(name="удалить", description="Удалить сообщение по его ID в этом канале")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.describe(сообщение_id="Числовой ID сообщения")
+    async def delete_message(
+        interaction: discord.Interaction, сообщение_id: str
+    ) -> None:
+        async def operation(proxy: SimpleNamespace) -> None:
+            if not сообщение_id.isdecimal():
+                raise CommandUsageError("ID сообщения должен состоять только из цифр.")
+            proxy.reference = SimpleNamespace(
+                guild_id=interaction.guild_id,
+                channel_id=interaction.channel_id,
+                message_id=int(сообщение_id),
+                resolved=None,
+            )
+            await bot._command_delete_reply(proxy)
+
+        await _run_private(bot, interaction, settings, logger, operation)
+
+    @tree.command(name="помощь", description="Показать справку по командам Дюны")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(moderate_members=True)
+    async def help_command(interaction: discord.Interaction) -> None:
+        async def operation(proxy: SimpleNamespace) -> str:
+            return (
+                bot._help_text()
+                + "\n\n**Slash-команды:** /варн, /мут, /размут, /статистика, "
+                "/журнал, /слова добавить, /слова удалить, /слова список, "
+                "/удалить, /помощь."
+            )
+
+        await _run_private(bot, interaction, settings, logger, operation)
+
     async def sync_commands() -> None:
         if bot._slash_commands_synced:
             return
         try:
             guild = discord.Object(id=settings.guild_id)
-            # Commands are copied into the server scope, not published globally.
+            # Копируем команды в область сервера, не публикуя их глобально.
             tree.copy_global_to(guild=guild)
             synced = await tree.sync(guild=guild)
             bot._slash_commands_synced = True
