@@ -1,15 +1,13 @@
-"""Проверки приватных ответов на неизвестные текстовые команды."""
+"""Проверки того, что неизвестные текстовые команды игнорируются."""
 
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-import discord
-
 from dune.bot import DuneBot
 
 
-def test_unknown_command_is_sent_to_author_privately():
+def test_unknown_command_is_ignored():
     send_dm = AsyncMock()
     send_channel = AsyncMock()
     message = SimpleNamespace(
@@ -23,7 +21,5 @@ def test_unknown_command_is_sent_to_author_privately():
         )
     )
 
-    args, kwargs = send_dm.await_args
-    assert args == ("Не знаю такую команду. Напиши `Дюна помощь`.",)
-    assert kwargs["allowed_mentions"].everyone is False
+    send_dm.assert_not_awaited()
     send_channel.assert_not_awaited()
