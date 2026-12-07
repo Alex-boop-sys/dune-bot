@@ -27,5 +27,8 @@ def test_registers_expected_slash_commands_and_word_subcommands():
         "помощь",
     }
 
-    words_subcommands = {command.name for command in commands["слова"].commands}
+    words_group = commands["слова"]
+    words_subcommands = {command.name for command in words_group.commands}
     assert words_subcommands == {"добавить", "удалить", "список"}
+    assert words_group.guild_only is True
+    assert words_group.default_permissions.moderate_members is True
