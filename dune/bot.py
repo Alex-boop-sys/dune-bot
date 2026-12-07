@@ -68,6 +68,8 @@ class DuneBot(discord.Client):
         register_slash_commands(self, settings, logger)
 
     async def on_ready(self) -> None:
+        await self._sync_slash_commands()
+
         guild = self.get_guild(self.settings.guild_id)
         if guild is None:
             self.logger.error(
