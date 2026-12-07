@@ -311,19 +311,19 @@ def register_slash_commands(
             if not message_text:
                 raise CommandUsageError("Нельзя отправить пустое сообщение.")
 
-            # Публикуем только сам текст: команда и личность модератора не раскрываются.
-            # Явно запрещаем любые уведомления от @everyone, ролей и пользователей.
+            # Публикуем только текст, не раскрывая команду и личность модератора.
+            # Запрещаем уведомления от @everyone, ролей и пользователей.
             sent_message = await channel.send(
                 message_text,
                 allowed_mentions=discord.AllowedMentions.none(),
             )
 
             await bot._send_audit(
-                "**СООБЩЕНИЕ ОТ ДЮНЫ**\\n"
-                f"Модератор: <@{interaction.user.id}> (\`{interaction.user.id}\`)\\n"
-                f"Канал: <#{channel.id}>\\n"
-                f"Сообщение: {sent_message.jump_url}\\n"
-                f"Текст:\\n{message_text}"
+                "**СООБЩЕНИЕ ОТ ДЮНЫ**\n"
+                f"Модератор: <@{interaction.user.id}> (ID: {interaction.user.id})\n"
+                f"Канал: <#{channel.id}>\n"
+                f"Сообщение: {sent_message.jump_url}\n"
+                f"Текст:\n{message_text}"
             )
             logger.info(
                 "SAY: moderator=%s channel=%s message=%s text=%r",
