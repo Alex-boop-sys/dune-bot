@@ -345,7 +345,7 @@ def register_slash_commands(
                 bot._help_text()
                 + "\n\n**Slash-команды:** /варн, /мут, /размут, /статистика, "
                 "/журнал, /слова добавить, /слова удалить, /слова список, "
-                "/удалить, /помощь."
+                "/удалить, /сказать, /помощь."
             )
 
         await _run_private(interaction, settings, logger, operation)
