@@ -241,11 +241,11 @@ def register_slash_commands(
     words_group = app_commands.Group(
         name="слова",
         description="Управление списком запрещённых слов и фраз",
+        guild_only=True,
+        default_permissions=discord.Permissions(moderate_members=True),
     )
 
     @words_group.command(name="добавить", description="Добавить слово или фразу")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(moderate_members=True)
     @app_commands.describe(слово="Слово или фраза, максимум 80 символов")
     async def words_add(interaction: discord.Interaction, слово: str) -> None:
         async def operation(proxy: SimpleNamespace) -> None:
@@ -254,8 +254,6 @@ def register_slash_commands(
         await _run_private(interaction, settings, logger, operation)
 
     @words_group.command(name="удалить", description="Убрать слово или фразу из списка")
-    @app_commands.guild_only()
-    @app_commands.default_permissions(moderate_members=True)
     @app_commands.describe(слово="Точное слово или фраза из списка")
     async def words_remove(interaction: discord.Interaction, слово: str) -> None:
         async def operation(proxy: SimpleNamespace) -> None:
