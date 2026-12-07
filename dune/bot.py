@@ -206,7 +206,21 @@ class DuneBot(discord.Client):
     ) -> None:
         command = COMMAND_ALIASES.get(command_text)
         if command is None:
-            await self._reply(message, "Не знаю такую команду. Напиши `Дюна помощь`.")
+            try:
+                await message.author.send(
+                    "Не знаю такую команду. Напиши `Дюна помощь`.",
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except discord.Forbidden:
+                self.logger.warning(
+                    "Не удалось отправить личную подсказку модератору %s: личные сообщения закрыты.",
+                    message.author.id,
+                )
+            except discord.HTTPException:
+                self.logger.exception(
+                    "Не удалось отправить личную подсказку модератору %s.",
+                    message.author.id,
+                )
             return
 
         try:
