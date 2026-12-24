@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from types import SimpleNamespace
-from typing import Awaitable, Callable
 
 import discord
 from discord import app_commands
@@ -217,9 +217,7 @@ def register_slash_commands(
     @app_commands.guild_only()
     @app_commands.default_permissions(moderate_members=True)
     @app_commands.describe(участник="Чью статистику показать")
-    async def stats(
-        interaction: discord.Interaction, участник: discord.Member
-    ) -> None:
+    async def stats(interaction: discord.Interaction, участник: discord.Member) -> None:
         async def operation(proxy: SimpleNamespace) -> None:
             await bot._command_stats(proxy, str(участник.id))
 
@@ -270,7 +268,9 @@ def register_slash_commands(
 
     tree.add_command(words_group)
 
-    @tree.command(name="удалить", description="Удалить сообщение по его ID в этом канале")
+    @tree.command(
+        name="удалить", description="Удалить сообщение по его ID в этом канале"
+    )
     @app_commands.guild_only()
     @app_commands.default_permissions(moderate_members=True)
     @app_commands.describe(сообщение_id="Числовой ID сообщения")
