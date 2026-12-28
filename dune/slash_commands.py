@@ -341,12 +341,12 @@ def register_slash_commands(
     @app_commands.guild_only()
     @app_commands.default_permissions(moderate_members=True)
     @app_commands.describe(
-        канал="Канал сообщения (если не отвечаешь на сообщение)",
+        канал="Числовой ID канала сообщения",
         сообщение_id="ID сообщения (если не отвечаешь на сообщение)",
     )
     async def analyze(
         interaction: discord.Interaction,
-        канал: discord.TextChannel | discord.Thread | None = None,
+        канал: str | None = None,
         сообщение_id: str | None = None,
     ) -> None:
         # Проверка allowlist выполняется до любого обращения к целевому сообщению.
@@ -385,13 +385,18 @@ def register_slash_commands(
                     ephemeral=True,
                 )
                 return
-            target_channel_id = канал.id
+            if not канал.isdecimal():
+                await interaction.response.send_message(
+                    "ID канала должен состоять только из цифр.", ephemeral=True
+                )
+                return
+            target_channel_id = int(канал)
             target_message_id = int(сообщение_id)
         else:
             await interaction.response.send_message(
                 "Укажи оба параметра — канал и ID сообщения — либо ответь "
                 "командой /анализ на сообщение.\n"
-                "Пример: /анализ канал:#общий-чат сообщение_id:123456789012345678",
+                "Пример: /анализ канал:123456789012345678 сообщение_id:234567890123456789",
                 ephemeral=True,
             )
             return
@@ -400,7 +405,7 @@ def register_slash_commands(
             await interaction.response.send_message(
                 "Не удалось определить сообщение. Ответь командой /анализ на "
                 "нужное сообщение или укажи канал и ID сообщения.\n"
-                "Пример: /анализ канал:#общий-чат сообщение_id:123456789012345678",
+                "Пример: /анализ канал:123456789012345678 сообщение_id:234567890123456789",
                 ephemeral=True,
             )
             return
