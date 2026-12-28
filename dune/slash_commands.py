@@ -342,7 +342,7 @@ def register_slash_commands(
     @app_commands.default_permissions(moderate_members=True)
     @app_commands.describe(
         канал="Числовой ID канала сообщения",
-        сообщение_id="ID сообщения (если не отвечаешь на сообщение)",
+        сообщение_id="Числовой ID сообщения",
     )
     async def analyze(
         interaction: discord.Interaction,
@@ -366,22 +366,17 @@ def register_slash_commands(
             )
             return
 
-        # Если параметры не переданы, пробуем извлечь ответ на сообщение из
-        # interaction.message (если Discord-клиент передал контекст ответа).
+        # Slash-взаимодействие Discord не содержит reply reference. Для
+        # анализа выбранного сообщения используйте контекстное меню ниже.
         target_channel_id = None
         target_message_id = None
         if канал is None and сообщение_id is None:
-            invoking_message = getattr(interaction, "message", None)
-            reference = getattr(invoking_message, "reference", None)
-            if reference is not None:
-                target_channel_id = reference.channel_id
-                target_message_id = reference.message_id
         elif канал is not None and сообщение_id is not None:
             if not сообщение_id.isdecimal():
                 await interaction.response.send_message(
                     "ID сообщения должен состоять только из цифр.\n"
-                    "Использование: ответь командой /анализ на сообщение "
-                    "или укажи канал и ID сообщения.",
+                    "Использование: /анализ канал:ID сообщение_id:ID "
+                    "или контекстное меню «Анализ сообщения».",
                     ephemeral=True,
                 )
                 return
@@ -394,8 +389,8 @@ def register_slash_commands(
             target_message_id = int(сообщение_id)
         else:
             await interaction.response.send_message(
-                "Укажи оба параметра — канал и ID сообщения — либо ответь "
-                "командой /анализ на сообщение.\n"
+                "Укажи оба параметра — канал и ID сообщения — либо используй "
+                "контекстное меню «Анализ сообщения».\n"
                 "Пример: /анализ канал:123456789012345678 сообщение_id:234567890123456789",
                 ephemeral=True,
             )
@@ -403,8 +398,8 @@ def register_slash_commands(
 
         if target_channel_id is None or target_message_id is None:
             await interaction.response.send_message(
-                "Не удалось определить сообщение. Ответь командой /анализ на "
-                "нужное сообщение или укажи канал и ID сообщения.\n"
+                "Не удалось определить сообщение. Укажи канал и ID сообщения "
+                "или используй контекстное меню «Анализ сообщения».\n"
                 "Пример: /анализ канал:123456789012345678 сообщение_id:234567890123456789",
                 ephemeral=True,
             )
@@ -558,7 +553,8 @@ def register_slash_commands(
                 bot._help_text()
                 + "\n\n**Slash-команды:** /варн, /мут, /размут, /статистика, "
                 "/журнал, /слова добавить, /слова удалить, /слова список, "
-                "/удалить, /сказать, /помощь."
+                "/удалить, /анализ, /сказать, /помощь. Контекстное меню: "
+                "«Анализ сообщения»."
             )
 
         await _run_private(interaction, settings, logger, operation)
