@@ -26,6 +26,8 @@ def test_registers_expected_slash_commands_and_word_subcommands():
         "удалить",
         "помощь",
         "сказать",
+        "анализ",
+        "Анализ сообщения",
     }
 
     words_group = commands["слова"]
@@ -33,6 +35,19 @@ def test_registers_expected_slash_commands_and_word_subcommands():
     assert words_subcommands == {"добавить", "удалить", "список"}
     assert words_group.guild_only is True
     assert words_group.default_permissions.moderate_members is True
+
+    analyze_command = commands["анализ"]
+    assert analyze_command.guild_only is True
+    assert analyze_command.default_permissions.moderate_members is True
+    analyze_options = {option["name"]: option for option in analyze_command.to_dict(bot.tree)["options"]}
+    assert set(analyze_options) == {"канал", "сообщение_id"}
+    assert all(option["required"] is False for option in analyze_options.values())
+
+    assert any(
+        command.name == "Анализ сообщения"
+        and command.type == discord.AppCommandType.message
+        for command in commands.values()
+    )
 
     say_command = commands["сказать"]
     assert say_command.guild_only is True

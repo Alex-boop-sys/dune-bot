@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 
 from dune.command_parser import CommandUsageError
+from dune.message_analysis import build_message_analysis
 from dune.parsing import parse_duration
 
 
@@ -336,6 +337,220 @@ def register_slash_commands(
 
         await _run_private(interaction, settings, logger, operation)
 
+    @tree.command(name="анализ", description="Показать метаданные сообщения")
+    @app_commands.guild_only()
+    @app_commands.default_permissions(moderate_members=True)
+    @app_commands.describe(
+        канал="Числовой ID канала сообщения",
+        сообщение_id="Числовой ID сообщения",
+    )
+    async def analyze(
+        interaction: discord.Interaction,
+        канал: str | None = None,
+        сообщение_id: str | None = None,
+    ) -> None:
+        # Проверка allowlist выполняется до любого обращения к целевому сообщению.
+        if interaction.guild_id != settings.guild_id or interaction.guild is None:
+            await interaction.response.send_message(
+                "Дюна работает только на настроенном сервере.", ephemeral=True
+            )
+            return
+        if interaction.user.id not in settings.moderator_ids:
+            await interaction.response.send_message(
+                "Эта команда доступна только модераторам Дюны.", ephemeral=True
+            )
+            return
+        if not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):
+            await interaction.response.send_message(
+                "Используй команду в текстовом канале сервера.", ephemeral=True
+            )
+            return
+
+        # Slash-взаимодействие Discord не содержит reply reference. Для
+        # анализа выбранного сообщения используйте контекстное меню ниже.
+        target_channel_id = None
+        target_message_id = None
+        if канал is None and сообщение_id is None:
+            await interaction.response.send_message(
+                "Укажи канал и ID сообщения или используй контекстное меню "
+                "«Анализ сообщения» на нужном сообщении.\\n"
+                "Пример: /анализ канал:123456789012345678 сообщение_id:234567890123456789",
+                ephemeral=True,
+            )
+            return
+        elif канал is not None and сообщение_id is not None:
+            if not сообщение_id.isdecimal():
+                await interaction.response.send_message(
+                    "ID сообщения должен состоять только из цифр.\n"
+                    "Использование: /анализ канал:ID сообщение_id:ID "
+                    "или контекстное меню «Анализ сообщения».",
+                    ephemeral=True,
+                )
+                return
+            if not канал.isdecimal():
+                await interaction.response.send_message(
+                    "ID канала должен состоять только из цифр.", ephemeral=True
+                )
+                return
+            target_channel_id = int(канал)
+            target_message_id = int(сообщение_id)
+        else:
+            await interaction.response.send_message(
+                "Укажи оба параметра — канал и ID сообщения — либо используй "
+                "контекстное меню «Анализ сообщения».\n"
+                "Пример: /анализ канал:123456789012345678 сообщение_id:234567890123456789",
+                ephemeral=True,
+            )
+            return
+
+        if target_channel_id is None or target_message_id is None:
+            await interaction.response.send_message(
+                "Не удалось определить сообщение. Укажи канал и ID сообщения "
+                "или используй контекстное меню «Анализ сообщения».\n"
+                "Пример: /анализ канал:123456789012345678 сообщение_id:234567890123456789",
+                ephemeral=True,
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            target_channel = interaction.guild.get_channel(target_channel_id)
+            if target_channel is None:
+                target_channel = await bot.fetch_channel(target_channel_id)
+            if (
+                not isinstance(target_channel, (discord.TextChannel, discord.Thread))
+                or target_channel.guild.id != settings.guild_id
+            ):
+                raise CommandUsageError("Канал не найден на настроенном сервере.")
+
+            target_message = await target_channel.fetch_message(target_message_id)
+            webhook = None
+            if target_message.webhook_id is not None:
+                try:
+                    # При Manage Webhooks Discord иногда раскрывает владельца webhook.
+                    webhook = await bot.fetch_webhook(target_message.webhook_id)
+                except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                    pass
+
+            member = interaction.guild.get_member(target_message.author.id)
+            if member is None:
+                try:
+                    member = await interaction.guild.fetch_member(target_message.author.id)
+                except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                    pass
+
+            report = build_message_analysis(
+                target_message, interaction.guild, member=member, webhook=webhook
+            )
+            # Discord ограничивает одно сообщение 2000 символами. Разбиваем
+            # отчёт на приватные части, не теряя длинные списки вложений/embeds.
+            chunks = [
+                report[index : index + 1900]
+                for index in range(0, len(report), 1900)
+            ]
+            for chunk in chunks:
+                await interaction.followup.send(
+                    chunk,
+                    ephemeral=True,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+        except CommandUsageError as error:
+            await interaction.followup.send(
+                str(error), ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except discord.NotFound:
+            await interaction.followup.send(
+                "Сообщение или канал не найдено. Проверь ID и доступность истории сообщений.",
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "У Дюны нет доступа к этому каналу или истории сообщений.",
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except discord.HTTPException:
+            logger.exception("Discord API отказал при анализе сообщения.")
+            await interaction.followup.send(
+                "Discord не смог предоставить данные сообщения. Попробуй ещё раз.",
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except Exception:
+            logger.exception(
+                "Ошибка /анализ от модератора %s.", interaction.user.id
+            )
+            await interaction.followup.send(
+                "Дюна не смог завершить анализ. Ошибка записана в технический журнал.",
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+
+    @tree.context_menu(name="Анализ сообщения")
+    async def analyze_message_context(
+        interaction: discord.Interaction, message: discord.Message
+    ) -> None:
+        # Контекстное меню — надёжный способ запустить анализ именно
+        # выбранного сообщения; обычная slash-команда не получает reply reference.
+        if interaction.guild_id != settings.guild_id or interaction.guild is None:
+            await interaction.response.send_message(
+                "Дюна работает только на настроенном сервере.", ephemeral=True
+            )
+            return
+        if interaction.user.id not in settings.moderator_ids:
+            await interaction.response.send_message(
+                "Эта команда доступна только модераторам Дюны.", ephemeral=True
+            )
+            return
+        if message.guild is None or message.guild.id != settings.guild_id:
+            await interaction.response.send_message(
+                "Можно анализировать только сообщения настроенного сервера.",
+                ephemeral=True,
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            webhook = None
+            if message.webhook_id is not None:
+                try:
+                    webhook = await bot.fetch_webhook(message.webhook_id)
+                except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                    pass
+            member = interaction.guild.get_member(message.author.id)
+            if member is None:
+                try:
+                    member = await interaction.guild.fetch_member(message.author.id)
+                except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                    pass
+            report = build_message_analysis(
+                message, interaction.guild, member=member, webhook=webhook
+            )
+            for index in range(0, len(report), 1900):
+                await interaction.followup.send(
+                    report[index:index + 1900],
+                    ephemeral=True,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+        except discord.HTTPException:
+            logger.exception("Discord API отказал при анализе сообщения из контекстного меню.")
+            await interaction.followup.send(
+                "Discord не смог предоставить данные сообщения. Попробуй ещё раз.",
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except Exception:
+            logger.exception(
+                "Ошибка контекстного анализа от модератора %s.", interaction.user.id
+            )
+            await interaction.followup.send(
+                "Дюна не смог завершить анализ. Ошибка записана в технический журнал.",
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+
     @tree.command(name="помощь", description="Показать справку по командам Дюны")
     @app_commands.guild_only()
     @app_commands.default_permissions(moderate_members=True)
@@ -345,7 +560,8 @@ def register_slash_commands(
                 bot._help_text()
                 + "\n\n**Slash-команды:** /варн, /мут, /размут, /статистика, "
                 "/журнал, /слова добавить, /слова удалить, /слова список, "
-                "/удалить, /сказать, /помощь."
+                "/удалить, /анализ, /сказать, /помощь. Контекстное меню: "
+                "«Анализ сообщения»."
             )
 
         await _run_private(interaction, settings, logger, operation)
