@@ -486,6 +486,69 @@ def register_slash_commands(
                 allowed_mentions=discord.AllowedMentions.none(),
             )
 
+    @tree.context_menu(name="Анализ сообщения")
+    async def analyze_message_context(
+        interaction: discord.Interaction, message: discord.Message
+    ) -> None:
+        # Контекстное меню — надёжный способ запустить анализ именно
+        # выбранного сообщения; обычная slash-команда не получает reply reference.
+        if interaction.guild_id != settings.guild_id or interaction.guild is None:
+            await interaction.response.send_message(
+                "Дюна работает только на настроенном сервере.", ephemeral=True
+            )
+            return
+        if interaction.user.id not in settings.moderator_ids:
+            await interaction.response.send_message(
+                "Эта команда доступна только модераторам Дюны.", ephemeral=True
+            )
+            return
+        if message.guild is None or message.guild.id != settings.guild_id:
+            await interaction.response.send_message(
+                "Можно анализировать только сообщения настроенного сервера.",
+                ephemeral=True,
+            )
+            return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            webhook = None
+            if message.webhook_id is not None:
+                try:
+                    webhook = await bot.fetch_webhook(message.webhook_id)
+                except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                    pass
+            member = interaction.guild.get_member(message.author.id)
+            if member is None:
+                try:
+                    member = await interaction.guild.fetch_member(message.author.id)
+                except (discord.Forbidden, discord.NotFound, discord.HTTPException):
+                    pass
+            report = build_message_analysis(
+                message, interaction.guild, member=member, webhook=webhook
+            )
+            for index in range(0, len(report), 1900):
+                await interaction.followup.send(
+                    report[index:index + 1900],
+                    ephemeral=True,
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+        except discord.HTTPException:
+            logger.exception("Discord API отказал при анализе сообщения из контекстного меню.")
+            await interaction.followup.send(
+                "Discord не смог предоставить данные сообщения. Попробуй ещё раз.",
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+        except Exception:
+            logger.exception(
+                "Ошибка контекстного анализа от модератора %s.", interaction.user.id
+            )
+            await interaction.followup.send(
+                "Дюна не смог завершить анализ. Ошибка записана в технический журнал.",
+                ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+
     @tree.command(name="помощь", description="Показать справку по командам Дюны")
     @app_commands.guild_only()
     @app_commands.default_permissions(moderate_members=True)
