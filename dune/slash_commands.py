@@ -371,6 +371,13 @@ def register_slash_commands(
         target_channel_id = None
         target_message_id = None
         if канал is None and сообщение_id is None:
+            await interaction.response.send_message(
+                "Укажи канал и ID сообщения или используй контекстное меню "
+                "«Анализ сообщения» на нужном сообщении.\\n"
+                "Пример: /анализ канал:123456789012345678 сообщение_id:234567890123456789",
+                ephemeral=True,
+            )
+            return
         elif канал is not None and сообщение_id is not None:
             if not сообщение_id.isdecimal():
                 await interaction.response.send_message(
