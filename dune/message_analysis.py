@@ -49,6 +49,7 @@ def build_message_analysis(
         f"Тип сообщения: {_value(message.type.name)} ({message.type.value})",
         f"Закреплено: {'да' if message.pinned else 'нет'} | TTS: {'да' if message.tts else 'нет'}",
         f"Флаги сообщения: `{getattr(message.flags, 'value', 0)}`",
+        f"Nonce: `{_value(getattr(message, 'nonce', None))}`",
         "",
         "**АВТОР**",
         f"Отображаемое имя: {_value(getattr(author, 'display_name', author.name))}",
@@ -103,13 +104,24 @@ def build_message_analysis(
         metadata_user = getattr(metadata, "user", None)
         lines.extend([
             f"Вызвано взаимодействием: да",
+            f"Interaction ID: `{getattr(metadata, 'id', None) or '—'}`",
+            f"Тип interaction: `{_value(getattr(metadata, 'type', None))}`",
             f"Пользователь взаимодействия: {_value(metadata_user)} "
             f"(ID: `{getattr(metadata_user, 'id', '—')}`)",
             f"ID исходного сообщения взаимодействия: `{getattr(metadata, 'original_response_message_id', None) or '—'}`",
+            f"ID сообщения, с которого запущено взаимодействие: `{getattr(metadata, 'interacted_message_id', None) or '—'}`",
         ])
         owners = getattr(metadata, "authorizing_integration_owners", None)
         if owners:
             lines.append(f"Владельцы интеграции: `{_value(owners, 500)}`")
+        triggering = getattr(metadata, "triggering_interaction_metadata", None)
+        if triggering is not None:
+            triggering_user = getattr(triggering, "user", None)
+            lines.append(
+                f"Предыдущее interaction: ID `{getattr(triggering, 'id', '—')}`, "
+                f"пользователь {_value(triggering_user)} "
+                f"(ID: `{getattr(triggering_user, 'id', '—')}`)"
+            )
     else:
         lines.append("Вызвано взаимодействием: нет данных")
 
