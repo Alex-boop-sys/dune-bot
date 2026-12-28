@@ -63,54 +63,74 @@ def build_message_analysis(
     ]
 
     if member is not None:
-        lines.extend([
-            "",
-            "**УЧАСТИЕ НА СЕРВЕРЕ**",
-            f"Ник на сервере: {_value(member.nick)}",
-            f"Присоединился: {_timestamp(member.joined_at)}",
-            f"Буст с: {_timestamp(member.premium_since)}",
-            f"В тайм-ауте до: {_timestamp(member.timed_out_until)}",
-            f"Ожидает прохождения экрана правил: {'да' if member.pending else 'нет'}",
-            f"Высшая роль: {_value(member.top_role.name)} (ID: `{member.top_role.id}`)",
-            "Роли: " + (
-                ", ".join(f"{_value(role.name, 80)} (`{role.id}`)" for role in member.roles[1:])
-                or "нет"
-            ),
-            f"Права администратора: {'да' if member.guild_permissions.administrator else 'нет'}",
-            f"Права модерации участников: {'да' if member.guild_permissions.moderate_members else 'нет'}",
-        ])
+        lines.extend(
+            [
+                "",
+                "**УЧАСТИЕ НА СЕРВЕРЕ**",
+                f"Ник на сервере: {_value(member.nick)}",
+                f"Присоединился: {_timestamp(member.joined_at)}",
+                f"Буст с: {_timestamp(member.premium_since)}",
+                f"В тайм-ауте до: {_timestamp(member.timed_out_until)}",
+                f"Ожидает прохождения экрана правил: {'да' if member.pending else 'нет'}",
+                f"Высшая роль: {_value(member.top_role.name)} (ID: `{member.top_role.id}`)",
+                "Роли: "
+                + (
+                    ", ".join(
+                        f"{_value(role.name, 80)} (`{role.id}`)"
+                        for role in member.roles[1:]
+                    )
+                    or "нет"
+                ),
+                f"Права администратора: {'да' if member.guild_permissions.administrator else 'нет'}",
+                f"Права модерации участников: {'да' if member.guild_permissions.moderate_members else 'нет'}",
+            ]
+        )
     else:
-        lines.extend(["", "**УЧАСТИЕ НА СЕРВЕРЕ**", "Участник не найден в кэше и через API (возможно, уже покинул сервер)."])
+        lines.extend(
+            [
+                "",
+                "**УЧАСТИЕ НА СЕРВЕРЕ**",
+                "Участник не найден в кэше и через API (возможно, уже покинул сервер).",
+            ]
+        )
 
-    lines.extend([
-        "",
-        "**ИСТОЧНИК / ПРИЛОЖЕНИЕ**",
-        f"Webhook ID: `{message.webhook_id or '—'}`",
-        f"Application ID: `{getattr(message, 'application_id', None) or '—'}`",
-    ])
+    lines.extend(
+        [
+            "",
+            "**ИСТОЧНИК / ПРИЛОЖЕНИЕ**",
+            f"Webhook ID: `{message.webhook_id or '—'}`",
+            f"Application ID: `{getattr(message, 'application_id', None) or '—'}`",
+        ]
+    )
     if webhook is not None:
         owner = getattr(webhook, "user", None)
-        lines.extend([
-            f"Webhook имя: {_value(webhook.name)}",
-            f"Webhook тип: {_value(webhook.type)}",
-            f"Webhook владелец: {_value(owner)} (ID: `{getattr(owner, 'id', '—')}`)",
-            f"Webhook application ID: `{getattr(webhook, 'application_id', None) or '—'}`",
-        ])
+        lines.extend(
+            [
+                f"Webhook имя: {_value(webhook.name)}",
+                f"Webhook тип: {_value(webhook.type)}",
+                f"Webhook владелец: {_value(owner)} (ID: `{getattr(owner, 'id', '—')}`)",
+                f"Webhook application ID: `{getattr(webhook, 'application_id', None) or '—'}`",
+            ]
+        )
     elif message.webhook_id is not None:
-        lines.append("Данные webhook: Discord не разрешил получить дополнительные сведения.")
+        lines.append(
+            "Данные webhook: Discord не разрешил получить дополнительные сведения."
+        )
 
     metadata = getattr(message, "interaction_metadata", None)
     if metadata is not None:
         metadata_user = getattr(metadata, "user", None)
-        lines.extend([
-            f"Вызвано взаимодействием: да",
-            f"Interaction ID: `{getattr(metadata, 'id', None) or '—'}`",
-            f"Тип interaction: `{_value(getattr(metadata, 'type', None))}`",
-            f"Пользователь взаимодействия: {_value(metadata_user)} "
-            f"(ID: `{getattr(metadata_user, 'id', '—')}`)",
-            f"ID исходного сообщения взаимодействия: `{getattr(metadata, 'original_response_message_id', None) or '—'}`",
-            f"ID сообщения, с которого запущено взаимодействие: `{getattr(metadata, 'interacted_message_id', None) or '—'}`",
-        ])
+        lines.extend(
+            [
+                f"Вызвано взаимодействием: да",
+                f"Interaction ID: `{getattr(metadata, 'id', None) or '—'}`",
+                f"Тип interaction: `{_value(getattr(metadata, 'type', None))}`",
+                f"Пользователь взаимодействия: {_value(metadata_user)} "
+                f"(ID: `{getattr(metadata_user, 'id', '—')}`)",
+                f"ID исходного сообщения взаимодействия: `{getattr(metadata, 'original_response_message_id', None) or '—'}`",
+                f"ID сообщения, с которого запущено взаимодействие: `{getattr(metadata, 'interacted_message_id', None) or '—'}`",
+            ]
+        )
         owners = getattr(metadata, "authorizing_integration_owners", None)
         if owners:
             lines.append(f"Владельцы интеграции: `{_value(owners, 500)}`")
@@ -127,14 +147,16 @@ def build_message_analysis(
 
     reference = message.reference
     if reference is not None:
-        lines.extend([
-            "",
-            "**ССЫЛКА НА ДРУГОЕ СООБЩЕНИЕ**",
-            f"Referenced message ID: `{reference.message_id or '—'}`",
-            f"Referenced channel ID: `{reference.channel_id or '—'}`",
-            f"Referenced guild ID: `{reference.guild_id or '—'}`",
-            f"Тип ссылки: {_value(reference.type)}",
-        ])
+        lines.extend(
+            [
+                "",
+                "**ССЫЛКА НА ДРУГОЕ СООБЩЕНИЕ**",
+                f"Referenced message ID: `{reference.message_id or '—'}`",
+                f"Referenced channel ID: `{reference.channel_id or '—'}`",
+                f"Referenced guild ID: `{reference.guild_id or '—'}`",
+                f"Тип ссылки: {_value(reference.type)}",
+            ]
+        )
 
     lines.extend(["", "**СОДЕРЖИМОЕ**"])
     content = message.content or "(пусто или недоступно через API)"
@@ -144,17 +166,30 @@ def build_message_analysis(
     lines.append(f"```\n{content}\n```")
 
     lines.extend(["", f"**УПОМИНАНИЯ**"])
-    lines.append("Пользователи: " + (", ".join(f"{user} (`{user.id}`)" for user in message.mentions) or "нет"))
-    lines.append("Роли: " + (", ".join(f"{role.name} (`{role.id}`)" for role in message.role_mentions) or "нет"))
-    lines.append(f"Упоминание @everyone/@here: {'да' if message.mention_everyone else 'нет'}")
+    lines.append(
+        "Пользователи: "
+        + (", ".join(f"{user} (`{user.id}`)" for user in message.mentions) or "нет")
+    )
+    lines.append(
+        "Роли: "
+        + (
+            ", ".join(f"{role.name} (`{role.id}`)" for role in message.role_mentions)
+            or "нет"
+        )
+    )
+    lines.append(
+        f"Упоминание @everyone/@here: {'да' if message.mention_everyone else 'нет'}"
+    )
 
     lines.extend(["", f"**ВЛОЖЕНИЯ ({len(message.attachments)})**"])
     for attachment in message.attachments:
-        lines.extend([
-            f"• {_value(attachment.filename)} | ID: `{attachment.id}` | "
-            f"размер: {attachment.size} байт | тип: {_value(attachment.content_type)}",
-            f"  URL: {attachment.url}",
-        ])
+        lines.extend(
+            [
+                f"• {_value(attachment.filename)} | ID: `{attachment.id}` | "
+                f"размер: {attachment.size} байт | тип: {_value(attachment.content_type)}",
+                f"  URL: {attachment.url}",
+            ]
+        )
 
     lines.extend(["", f"**EMBEDS ({len(message.embeds)})**"])
     for index, embed in enumerate(message.embeds, start=1):
@@ -172,22 +207,26 @@ def build_message_analysis(
             lines.append(f"   Миниатюра: {embed.thumbnail.url}")
         if embed.fields:
             for field in embed.fields[:10]:
-                lines.append(f"   Поле: {_value(field.name, 80)} = {_value(field.value, 180)}")
+                lines.append(
+                    f"   Поле: {_value(field.name, 80)} = {_value(field.value, 180)}"
+                )
 
-    lines.extend([
-        "",
-        "**ДОПОЛНИТЕЛЬНО**",
-        f"Количество стикеров: {len(message.stickers)}",
-        f"Количество компонентов: {len(message.components)}",
-        f"Количество реакций: {len(message.reactions)}",
-    ])
+    lines.extend(
+        [
+            "",
+            "**ДОПОЛНИТЕЛЬНО**",
+            f"Количество стикеров: {len(message.stickers)}",
+            f"Количество компонентов: {len(message.components)}",
+            f"Количество реакций: {len(message.reactions)}",
+        ]
+    )
     for reaction in message.reactions[:20]:
         lines.append(f"• {_value(reaction.emoji)} — {reaction.count}")
 
-    lines.extend([
-        "",
-        "_Примечание: Discord не раскрывает IP-адрес, устройство, клиент, "
-        "реального владельца стороннего бота или пользователя, управляющего им. "
-        "Application ID и webhook-метаданные — лишь зацепки, не доказательство личности._",
-    ])
+    lines.extend(
+        [
+            "",
+            "__________",
+        ]
+    )
     return "\n".join(lines)
