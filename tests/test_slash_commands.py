@@ -42,6 +42,12 @@ def test_registers_expected_slash_commands_and_word_subcommands():
     assert set(analyze_options) == {"канал", "сообщение_id"}
     assert all(option["required"] is False for option in analyze_options.values())
 
+    assert any(
+        command.name == "Анализ сообщения"
+        and command.type == discord.AppCommandType.message
+        for command in commands.values()
+    )
+
     say_command = commands["сказать"]
     assert say_command.guild_only is True
     assert say_command.default_permissions.moderate_members is True
