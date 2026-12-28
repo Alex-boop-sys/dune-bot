@@ -27,6 +27,7 @@ def test_registers_expected_slash_commands_and_word_subcommands():
         "помощь",
         "сказать",
         "анализ",
+        "Анализ сообщения",
     }
 
     words_group = commands["слова"]
